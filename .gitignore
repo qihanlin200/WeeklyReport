@@ -1,0 +1,10 @@
+.DS_Store
+**/node_modules/
+poster-studio/client.js
+poster-studio/bundle/
+*.zip
+*.log
+.env
+.env.*
+!.env.example
+coverage/

@@ -1,0 +1,3 @@
+- insert:
+    - id: poster-studio
+      name: '@local/poster-studio'
