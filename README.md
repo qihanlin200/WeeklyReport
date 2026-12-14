@@ -28,6 +28,12 @@
 
 如果下载的是 GitHub 的 **Code → Download ZIP**，得到的是源码。先按下方步骤构建，再选择 `poster-studio\bundle` 的绝对路径。仓库根目录和开发目录 `poster-studio` 都不能作为插件直接安装。
 
+### 通过 GitHub Actions 生成 TGZ
+
+在 [打包 DSH TGZ](https://github.com/qihanlin200/WeeklyReport/actions/workflows/package-dsh.yml) 中点击 **Run workflow**。推送插件或润色 Skill 的改动到 `main` 也会触发打包。
+
+打开成功的运行记录，在 **Artifacts** 区域下载 `local-poster-studio-<版本>.tgz`，直接将该文件路径填入 DSH 的本地安装入口。
+
 ## 开发与构建
 
 需要 Node.js 和 npm。在项目根目录运行：

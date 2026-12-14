@@ -1,0 +1,48 @@
+name: 打包 DSH TGZ
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/package-dsh.yml"
+      - "poster-studio/**"
+      - "skills/weekly-report-polish/**"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: poster-studio/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci --prefix poster-studio
+
+      - name: 运行测试
+        run: npm test --prefix poster-studio
+
+      - name: 构建安装包
+        id: package
+        run: |
+          npm run package:dsh --prefix poster-studio
+          version=$(node -p "require('./poster-studio/package.json').version")
+          echo "tgz=local-poster-studio-$version.tgz" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 TGZ
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.tgz }}
+          archive: false
+          if-no-files-found: error
