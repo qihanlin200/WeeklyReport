@@ -1,4 +1,6 @@
 import React from 'react';
+import {DataView} from './data-view';
+import {presentTable} from './table-design';
 import {Chart} from './parts';
 export function ChartBody({html,charts}){
  const holder=document.createElement('div');holder.innerHTML=html;
@@ -7,6 +9,7 @@ export function ChartBody({html,charts}){
   if(node.nodeType!==1)return null;
   const chartId=node.getAttribute('data-chart-id');
   if(chartId){const chart=charts.find(c=>c.id===chartId);return chart?<div key={key} data-chart-id={chart.id}><Chart chart={chart}/></div>:null}
+  const plan=node.matches('table')&&node.rows.length?presentTable(node):null;
   const props={key};
   for(const attr of node.attributes){
    if(attr.name==='class')props.className=attr.value;
@@ -15,7 +18,8 @@ export function ChartBody({html,charts}){
   }
   const tag=node.tagName.toLowerCase();
   if(['br','img','hr'].includes(tag))return React.createElement(tag,props);
-  return React.createElement(tag,props,...[...node.childNodes].map((n,i)=>render(n,i)));
+  const element=React.createElement(tag,props,...[...node.childNodes].map((n,i)=>render(n,i)));
+  return plan?<React.Fragment key={key}><DataView plan={plan}/>{element}</React.Fragment>:element;
  }
  return <>{[...holder.childNodes].map((n,i)=>render(n,i))}{charts.filter(c=>c.placement!=='inline'&&!holder.querySelector('[data-chart-id="'+c.id+'"]')).map(c=><Chart key={c.id} chart={c}/>)}</>;
 }

@@ -1,6 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {views} from './table-insights';
+import {reportPalettes} from './report-design';
 import Quill from 'quill';
 const Parchment=Quill.import('parchment');
+Quill.register(new Parchment.Attributor('weeklyView','data-weekly-view',{
+ scope:Parchment.Scope.BLOCK,whitelist:Object.keys(reportPalettes).flatMap(p=>Object.keys(views).map(v=>p+'-'+v))
+}),true);
 for(const name of ['width','height']){
  const attribute=new Parchment.StyleAttributor('cell-'+name,name,{scope:Parchment.Scope.BLOCK});
  Quill.register(attribute,true);

@@ -1,3 +1,4 @@
+import {inspectTable,markTable} from './table-design';
 import {clean,id,escapeHTML} from './model';
 import {newsCardHTML} from './news-card';
 import {designText} from './report-design';
@@ -12,12 +13,20 @@ export function snapshotPolish(q,section,range,theme){
    const source={id:'block-'+i,kind:'text',heading:node.matches('h1,h2,h3,h4'),html:node.outerHTML,text:readable.textContent,links:[...node.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')),quoted:node.tagName==='BLOCKQUOTE'};
    if(node.matches('.ps-news-card[data-news-card]')){try{source.kind='news';source.fields=JSON.parse(node.getAttribute('data-news-card'))}catch{source.kind='locked'}}
    else if(node.matches('table,img,[data-chart-id],.ps-word-table')||node.querySelector('table,img,[data-chart-id],.ps-word-table,.ps-news-card')){source.kind='locked';const anchor=node.matches('[data-chart-id]')?node:node.querySelector('[data-chart-id]');if(anchor){source.protectedType='chart';source.existingChart=section.charts.find(c=>c.id===anchor.getAttribute('data-chart-id'))}}
+   if(node.matches('table')){
+    const plan=inspectTable(node);
+    if(plan){
+     source.tablePlan={...plan,points:undefined,previous:node.rows[0].cells[0].getAttribute('data-weekly-view')?.split('-')[1]};
+     source.text=[...readable.rows].map(row=>[...row.cells].map(c=>c.textContent.trim().replace(/\s+/g,' ')).join(' | ')).join('\n');
+    }
+   }
    return source;
   });
  }
- return {headings:[{id:section.id,title:section.title,sub:section.sub,text:collect(full).map(x=>x.text).join('\n')}],palette:theme?.ink==='#305a49'?'forest':theme?.ink==='#343a64'?'indigo':'ocean',q,sectionId:section.id,title:section.title,sub:section.sub,charts:structuredClone(section.charts),full,delta:q.getContents(),selection,blocked,column:collect(full),selected:selection&&!blocked?collect(q.getSemanticHTML(selection.index,selection.length)):null};
+ const column=collect(full);
+ return {headings:[{id:section.id,title:section.title,sub:section.sub,text:column.map(x=>x.text).join('\n')}],palette:theme?.ink==='#305a49'?'forest':theme?.ink==='#343a64'?'indigo':'ocean',q,sectionId:section.id,title:section.title,sub:section.sub,charts:structuredClone(section.charts),full,delta:q.getContents(),selection,blocked,column,selected:selection&&!blocked?collect(q.getSemanticHTML(selection.index,selection.length)):null};
 }
-export function previewPolish(snapshot,result,scope,addCharts){
+export function previewPolish(snapshot,result,scope,addCharts,choices={}){
  const sources=scope==='selection'?snapshot.selected:snapshot.column;
  const charts=[];const anchors=new Map();
  if(addCharts)for(const proposal of result.charts.filter(c=>c.ready)){
@@ -28,6 +37,10 @@ export function previewPolish(snapshot,result,scope,addCharts){
  const headingHTML=h=>'<h2>'+escapeHTML(h.title)+'</h2>'+(h.sub?'<p class="ps-polish-heading-sub">'+escapeHTML(h.sub)+'</p>':'');
  const parts=new Map(sources.map(source=>{
   const edit=result.items.find(x=>x.id===source.id);let text=source.html;if(source.protectedType==='section'){const heading=headingFor(source.sectionId);if(heading)text=headingHTML(heading)}
+  if(source.tablePlan&&!result.skipTables?.includes(source.id)){
+   const choice=tableChoice(source,choices);
+   if(choice!=='plain')text=markTable(text,addCharts?choice:'table',snapshot.palette);
+  }
   if(edit&&source.kind==='news'){
    const node=document.createElement('div'),value={...source.fields,...edit.fields};node.className='ps-news-card';node.setAttribute('data-news-card',JSON.stringify(value));node.innerHTML=newsCardHTML(value);text=node.outerHTML;
   }else if(source.kind==='text')text=clean(designText(edit?.html||source.html,(/^<h[34]\b/i.test(source.html)?'heading':edit?.presentation),snapshot.palette));
@@ -39,6 +52,10 @@ export function previewPolish(snapshot,result,scope,addCharts){
  return {html,charts,sections,heading,displayHTML:heading?headingHTML(heading)+html:html};
 }
 
+export function tableChoice(source,choices){
+ const plan=source.tablePlan,choice=choices[source.id]??plan.previous;
+ return choice==='plain'||plan.options.includes(choice)?choice:plan.options[0];
+}
 export function snapshotReport(doc){
  const sections=structuredClone(doc.sections),column=[],charts=[];
  const indexed=sections.map((section,i)=>{

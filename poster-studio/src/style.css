@@ -307,3 +307,37 @@
 .ps-risk-icon-menu{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 12px;border-bottom:1px solid #e3eaed;margin-bottom:8px}.ps-shell .ps-side .ps-risk-icon-menu button{width:auto;height:auto;border:0;padding:0;background:transparent}.ps-risk-icon-menu img{width:92px;height:32px;display:block}.ps-risk-icon-menu button:focus-visible{outline:2px solid #368c7c;outline-offset:2px}
 
 .ps-body img[alt="高风险"],.ps-body img[alt="中风险"],.ps-body img[alt="低风险"],.ql-editor img[alt="高风险"],.ql-editor img[alt="中风险"],.ql-editor img[alt="低风险"]{width:92px;height:32px;max-width:none;vertical-align:middle}
+
+/* Source-bound report views */
+.ps-chart.ps-data-view{background:#fff;border:1px solid;margin:14px 0 8px;padding:16px;font-size:.92em;overflow-wrap:anywhere}
+.ps-data-view h4{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:1em;margin:0 0 14px}
+.ps-data-view h4 small{font-size:.78em;font-weight:400;color:#58727b}
+.ps-data-grid,.ps-data-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:9px}
+.ps-data-grid>div{padding:12px 16px;border-radius:6px}
+.ps-data-grid strong{font-size:1.38em}
+.ps-data-bar{display:grid;grid-template-columns:26% 1fr minmax(15%,auto);align-items:center;gap:10px;margin:7px 0}
+.ps-data-bar>div{background:#edf2f5;height:13px;border-radius:3px;overflow:hidden}
+.ps-data-columns{display:flex;justify-content:space-around;align-items:flex-end;gap:6px;text-align:center}
+.ps-data-columns>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end}
+.ps-data-columns>div>div{width:50%;margin:5px auto 0;border-radius:4px 4px 0 0}
+.ps-data-columns span{border-top:1px solid #cedbdd;padding-top:6px;min-height:3.6em}
+.ps-data-round{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center}
+.ps-data-legend{flex:1;font-size:.9em;margin-top:10px}
+.ps-data-matrix{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:5px}
+.ps-data-matrix>*{padding:6px}
+.ps-body [data-report-style$="-metric"] strong,.ps-body [data-report-style$="-comparison"] strong,.ps-polish-paper [data-report-style$="-metric"] strong,.ps-polish-paper [data-report-style$="-comparison"] strong{font-size:1.2em;color:#126e70}
+.ps-polish-dialog .ps-process{background:white;border:1px solid #d8e6e6;border-radius:10px;padding:12px 18px;margin:0 0 14px}
+.ps-polish-dialog .ps-process summary{cursor:pointer;color:#157c73;font-size:14px}
+.ps-process summary span{float:right;font-size:12px;color:#587482}
+.ps-process ol{display:flex;list-style:none;padding:0;margin:15px 0;gap:10px;overflow-x:auto}
+.ps-process li{flex:1;display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;color:#6b8189}
+.ps-process li:not(:last-child):after{content:'';flex:1;height:2px;background:#e1ebeb}
+.ps-process li.done:after{background:#9fd4ca}
+.ps-process li b{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#eff3f4}
+.ps-process li.done b{background:#e3f5ef;color:#167b70}
+.ps-process li.active{color:#157c73;font-weight:600}
+.ps-process li.active b{background:#157c73;color:white}
+.ps-process-lines{max-height:132px;overflow:auto;color:#536e77;font-size:13px;border-top:1px solid #e9f0f1;padding-top:6px;overflow-wrap:anywhere}
+.ps-process-lines>div{padding:2px 0}
+.ps-process-lines>div:before{content:'·';color:#167b70;padding-right:8px}
+.ps-shell .ps-side .ps-polish-chart-note select{width:auto;min-width:125px;margin-left:auto;font-size:13px;height:34px}
