@@ -3,6 +3,8 @@ import {views} from './table-insights';
 import {reportPalettes} from './report-design';
 import Quill from 'quill';
 const Parchment=Quill.import('parchment');
+// Quill represents left as the absence of an align class. Keep explicit source intent for automatic table layout.
+Quill.register(new Parchment.Attributor('sourceAlign','data-source-align',{scope:Parchment.Scope.BLOCK,whitelist:['true']}),true);
 Quill.register(new Parchment.Attributor('weeklyView','data-weekly-view',{
  scope:Parchment.Scope.BLOCK,whitelist:Object.keys(reportPalettes).flatMap(p=>Object.keys(views).map(v=>p+'-'+v))
 }),true);

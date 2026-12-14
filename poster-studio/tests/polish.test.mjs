@@ -21,3 +21,63 @@ test('accepts bounded presentation roles and falls back from arbitrary design va
 test('rewrites actual section headings, removes numbering and enforces subtitle length',()=>{const source={...input,headings:[{id:'section1',title:'五、优秀实践',sub:'原副标题',text:'数据面性能调优，基线回归'}]};const raw=headings=>JSON.stringify({...valid,headings});const result=validatePolish(raw([{id:'section1',title:'⑤ 优秀实践',sub:'数据面性能调优与基线回归'}]),source);assert.equal(result.headings[0].title,'优秀实践');assert(result.headings[0].sub.length<=50);assert.equal(validatePolish(raw([{id:'section1',title:'优秀实践',sub:'长'.repeat(50)}]),source).headings[0].sub.length,50);assert.throws(()=>validatePolish(raw([{id:'section1',title:'优秀实践',sub:'长'.repeat(51)}]),source),/50字/);assert.throws(()=>validatePolish(raw([]),source),/完整/);const rejected=validatePolish(raw([{id:'section1',title:'优秀实践',sub:'吞吐提升99%'}]),source);assert.equal(rejected.headings[0].sub,'原副标题');assert.match(rejected.warnings.join(''),/99%/)});
 
 test('heading check accepts equivalent decimal/unit notation and isolates unsupported claims',()=>{const source={...input,headings:[{id:'a',title:'一、指标',sub:'原始概述',text:'完成度89%，吞吐94 Gbps'}]};const out=validatePolish(JSON.stringify({...valid,headings:[{id:'a',title:'指标',sub:'完成度89.0%，吞吐94 gbps'}]}),source);assert.equal(out.headings[0].sub,'完成度89.0%，吞吐94 gbps');const bad=validatePolish(JSON.stringify({...valid,headings:[{id:'a',title:'指标',sub:'完成度99%，吞吐94Mbps'}]}),source);assert.equal(bad.headings[0].sub,'原始概述');assert.equal(bad.items.length,1);assert.match(bad.warnings.join(''),/99%/);assert.match(bad.warnings.join(''),/94Mbps/)});
+
+const agent={model:{current:()=>({provider:'fixture',model:'test'})},session:{id:'s'}};
+function scriptedPolish(responses,requests){
+ return {async prepareCall(){return {async *stream(options){
+  const payload=JSON.parse(options.messages[0].content[0].text);
+  requests.push(payload);
+  const reply=responses[requests.length-1];
+  if(reply instanceof Error)throw reply;
+  if(typeof reply==='string')yield {type:'text-delta',text:reply};
+  else yield reply;
+ }}}};
+}
+test('retries a failed request and truncated JSON, then returns the third attempt',async()=>{
+ const requests=[],updates=[];
+ const llm=scriptedPolish([new Error('fetch failed'),'{"items":[',JSON.stringify(valid)],requests);
+ const result=await runPolish(llm,agent,input,controller().signal,p=>updates.push(p),'rules');
+ assert.equal(requests.length,3);
+ assert.deepEqual(result.items.map(x=>x.id),['p1']);
+ assert.deepEqual(updates.filter(p=>p.stage==='retrying').map(p=>p.retry),[1,2]);
+});
+test('only re-requests missing text and headings, keeping valid text and protected images',async()=>{
+ const requests=[];
+ const source={...input,headings:[{id:'h',title:'研发',sub:'',text:input.items[0].text}],items:[
+  ...input.items,{id:'p2',kind:'text',text:'回归测试进行中'},{id:'pic',kind:'locked',text:'架构截图'}
+ ]};
+ const llm=scriptedPolish([
+  JSON.stringify(valid),
+  JSON.stringify({items:[],headings:[{id:'h',title:'研发进展',sub:''}]}),
+  JSON.stringify({items:[{id:'p2',html:'<p>回归测试进行中</p>'}]}),
+ ],requests);
+ const result=await runPolish(llm,agent,source,controller().signal,undefined,'rules');
+ assert.deepEqual(requests.map(r=>r.items.map(i=>i.id)),[['p1','t1','p2','pic'],['p2'],['p2']]);
+ assert.equal(requests[1].headings[0].id,'h');
+ assert.deepEqual(requests[2].headings,[]);
+ assert.deepEqual(result.items.map(x=>x.id),['p1','p2']);
+ assert.equal(result.headings[0].title,'研发进展');
+});
+test('gives partial or original preview after exhausting both retries',async()=>{
+ const source={...input,headings:[{id:'h',title:'研发',sub:'',text:''}]};
+ const requests=[];
+ const error={type:'finish',reason:{kind:'error',failure:{code:'HTTP',status:502}}};
+ const partial=await runPolish(scriptedPolish([JSON.stringify(valid),error,error],requests),agent,source,controller().signal,undefined,'rules');
+ assert.equal(requests.length,3);
+ assert.equal(partial.items.length,1);
+ assert.match(partial.warnings.join(''),/保留.*原有标题/);
+ const fallbackRequests=[];
+ const fallback=await runPolish(scriptedPolish([error,error,error],fallbackRequests),agent,source,controller().signal,undefined,'rules');
+ assert.equal(fallbackRequests.length,3);
+ assert.equal(fallback.fallback,true);
+ assert.deepEqual(fallback.items,[]);
+ assert.match(fallback.warnings[0],/已自动重试两次/);
+});
+test('cancellation stops retries immediately',async()=>{
+ const requests=[],abort=controller();
+ const llm=scriptedPolish(['{"items":['],requests);
+ await assert.rejects(runPolish(llm,agent,input,abort.signal,p=>{
+  if(p.stage==='retrying')abort.abort();
+ },'rules'),{name:'AbortError'});
+ assert.equal(requests.length,1);
+});

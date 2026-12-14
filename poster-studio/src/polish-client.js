@@ -26,8 +26,22 @@ export function snapshotPolish(q,section,range,theme){
  const column=collect(full);
  return {headings:[{id:section.id,title:section.title,sub:section.sub,text:column.map(x=>x.text).join('\n')}],palette:theme?.ink==='#305a49'?'forest':theme?.ink==='#343a64'?'indigo':'ocean',q,sectionId:section.id,title:section.title,sub:section.sub,charts:structuredClone(section.charts),full,delta:q.getContents(),selection,blocked,column,selected:selection&&!blocked?collect(q.getSemanticHTML(selection.index,selection.length)):null};
 }
+function uniformFonts(html){
+ const box=document.createElement('div');box.innerHTML=html;
+ for(const node of box.querySelectorAll('[style*="font-family"],[class*="ql-font-"]')){
+  node.style.removeProperty('font-family');
+  for(const cls of [...node.classList])if(cls.startsWith('ql-font-'))node.classList.remove(cls);
+ }
+ return box.innerHTML;
+}
 export function previewPolish(snapshot,result,scope,addCharts,choices={}){
  const sources=scope==='selection'?snapshot.selected:snapshot.column;
+ if(result.fallback){
+  const html=clean(sources.map(source=>source.html).join(''));
+  const title=scope==='column'&&!snapshot.report?'<h2>'+escapeHTML(snapshot.title)+'</h2>':'';
+  const sub=title&&snapshot.sub?'<p class="ps-polish-heading-sub">'+escapeHTML(snapshot.sub)+'</p>':'';
+  return {html,displayHTML:title+sub+html,charts:[]};
+ }
  const charts=[];const anchors=new Map();
  if(addCharts)for(const proposal of result.charts.filter(c=>c.ready)){
   const chart={id:id(),type:proposal.type,title:proposal.title,layout:'horizontal',placement:'inline',rows:proposal.rows};charts.push(chart);
@@ -44,7 +58,7 @@ export function previewPolish(snapshot,result,scope,addCharts,choices={}){
   if(edit&&source.kind==='news'){
    const node=document.createElement('div'),value={...source.fields,...edit.fields};node.className='ps-news-card';node.setAttribute('data-news-card',JSON.stringify(value));node.innerHTML=newsCardHTML(value);text=node.outerHTML;
   }else if(source.kind==='text')text=clean(designText(edit?.html||source.html,(/^<h[34]\b/i.test(source.html)?'heading':edit?.presentation),snapshot.palette));
-  return [source.id,text+(anchors.get(source.id)||'')];
+  return [source.id,uniformFonts(text)+(anchors.get(source.id)||'')];
  }));
  const html=clean(sources.map(source=>parts.get(source.id)).join(''));
  const sections=snapshot.sections?.map(section=>({...section,...headingFor(section.id),html:clean(section.sourceIds.map(key=>parts.get(key)||'').join('')),charts:[...section.charts,...charts.filter(chart=>section.sourceIds.some(key=>(anchors.get(key)||'').includes(chart.id)))]}));

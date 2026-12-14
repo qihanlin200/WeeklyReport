@@ -17,7 +17,7 @@ function Studio({close,host,hotspotHost,polishHost}){
  const dialog=useRef(),paper=useRef(),drag=useRef(),live=useRef(),saveQueue=useRef(Promise.resolve());
  const [doc,setDoc]=useState(()=>template()),[ready,setReady]=useState(false),[tab,T]=useState('栏目'),[zone,Z]=useState('top'),[lid,L]=useState(''),[sid,S]=useState(''),[msg,M]=useState(''),[custom,C]=useState([]),[name,N]=useState('我的信纸'),[kind,K]=useState('editable'),[busy,U]=useState(false);
  const [fullPolish,F]=useState(null),[editorRevision,Rev]=useState(0),[reportUndo,RU]=useState(null);
- const pane=useRef(),history=useRef([]),newsCache=useRef(new Map());
+ const pane=useRef(),sidebar=useRef(),history=useRef([]),newsCache=useRef(new Map());
  useFitPreview(pane,paper);
  useEffect(()=>{
   if(!msg||busy)return;
@@ -113,6 +113,19 @@ function Studio({close,host,hotspotHost,polishHost}){
   if(active)update(d=>{d.theme={...d.theme,customizing:true,baseKey:'builtin:0'};delete d.theme.templateId});
   M('自定义模板已删除'+(active?'，当前信纸保留为未保存副本':''));
  }
+ function commitImport(next,format){
+  history.current=[];
+  RU(null);
+  setDoc(next);
+  Rev(n=>n+1);
+  L('');
+  S(next.sections[0]?.id||'');
+  Z('top');
+  T('栏目');
+  sidebar.current.scrollTop=0;
+  pane.current.scrollTop=0;
+  M(format+' 已导入，顶部与栏目已替换');
+ }
  function editChart(chartId){
   const editors=dialog.current.querySelectorAll('[data-chart-editor]');
   const editor=[...editors].find(e=>e.getAttribute('data-chart-editor')===chartId);
@@ -124,12 +137,12 @@ function Studio({close,host,hotspotHost,polishHost}){
  }
  const changeImage=(part,file)=>act(async()=>{if(!editableBackground)throw Error('系统信纸背景不可替换，请先点击自定义信纸');const key=doc.theme.templateId||doc.theme.baseKey||doc.theme.name;let src=await readImage(file);const current=live.current.theme;if((current.templateId||current.baseKey||current.name)!==key)throw Error('信纸已切换，请重新选择背景图片');update(d=>d.theme[part]=src)});
  return <dialog onKeyDownCapture={keyboard} onClick={e=>e.stopPropagation()} className="ps-shell" ref={dialog} onCancel={e=>{e.preventDefault();quit()}}><style>{cssText}</style><div className="ps-topbar"><strong>双周海报工作室</strong><small>本地草稿</small><button type="button" className="ps-outlook" disabled={busy||!ready} onClick={()=>output('compose')}>Outlook 发送</button><button type="button" disabled={busy||!ready} onClick={()=>output('file')}>{busy?'正在生成…':'导出'}</button><button type="button" className="ps-close" aria-label="关闭" title="关闭" onClick={quit}>×</button></div>
- {msg&&<div className="ps-notice" role="status"><span>{msg}</span><button type="button" aria-label="收起提示" onClick={()=>M('')}>×</button></div>}<div className="ps-layout"><aside className="ps-side"><div className="ps-tabs">{['栏目','设计','导入'].map(n=><button type="button" className={tab===n?'active':''} key={n} onClick={()=>{T(n);if(n==='栏目'&&section)showSection(index)}}>{n}</button>)}</div>
+ {msg&&<div className="ps-notice" role="status"><span>{msg}</span><button type="button" aria-label="收起提示" onClick={()=>M('')}>×</button></div>}<div className="ps-layout"><aside ref={sidebar} className="ps-side"><div className="ps-tabs">{['栏目','设计','导入'].map(n=><button type="button" className={tab===n?'active':''} key={n} onClick={()=>{T(n);if(n==='栏目'&&section)showSection(index)}}>{n}</button>)}</div>
  {!ready?<p>读取草稿…</p>:tab==='设计'?<DesignPanel themes={designThemes} selected={String(selectedIndex)} selectTheme={chooseTheme} useTemplate={resetTemplate} customizeTheme={customizeTheme} editableBackground={editableBackground} savedCount={custom.length} deleteTheme={i=>act(()=>deleteCustomTemplate(i))} theme={doc.theme} changeImage={changeImage} name={name} setName={N} saveTemplate={()=>act(saveCustomTemplate)} zone={zone} setZone={z=>{Z(z);L('');pane.current.scrollTop=z==='top'?0:paper.current.getBoundingClientRect().height-pane.current.clientHeight+28}} layers={doc[zone]} item={item} selectLayer={L} addText={()=>addLayer(layer('新增文字',24,24,26))} addImage={f=>act(async()=>addLayer({id:id(),type:'image',src:await readImage(f),x:30,y:25,w:120,h:90}))} patch={p=>{remember(zone,lid);patchLayer(zone,lid,p)}} remove={removeLayer} fonts={fonts} replaceImage={f=>act(async()=>patchLayer(zone,lid,{src:await readImage(f)}))}/>:tab==='栏目'?<>
  <ColumnPanel sections={sections} active={section} index={index} select={showSection} move={moveSection} remove={()=>{update(d=>d.sections.splice(index,1));S('')}} add={()=>addSection(newSection())} polish={()=>F(snapshotReport(live.current))} canUndo={!!reportUndo} undo={()=>{if(JSON.stringify(live.current.sections)!==reportUndo.after){M('正文已继续修改，无法整篇撤销以免覆盖新内容');return}update(d=>d.sections=structuredClone(reportUndo.before));RU(null);Rev(n=>n+1)}}/>
  {section&&<><label className="cp-label">主标题 <small>必填</small><input aria-label="主标题（必填）" required value={section.title} onChange={e=>edit(s=>s.title=e.target.value)}/></label><label className="cp-label">副标题 <small>选填</small><span className="cp-counter">{Array.from(section.sub||'').length} / 50</span><textarea rows={2} placeholder="选填" value={section.sub} onChange={e=>edit(s=>s.sub=e.target.value)}/></label><RichEditor key={section.id+':'+editorRevision} theme={doc.theme} newsCache={newsCache.current} section={section} change={html=>edit(s=>s.html=html)} hostApi={hotspotHost} polishApi={polishHost} onPolish={payload=>edit(s=>{s.html=payload.html;s.charts=payload.charts;if(payload.heading){s.title=payload.heading.title;s.sub=payload.heading.sub}})} editChart={editChart} addChart={type=>{const c={...newChart(type),placement:'inline'};edit(s=>s.charts.push(c));return c}}/>{section.charts.map((c,i)=><ChartForm key={c.id} c={c} update={fn=>edit(s=>fn(s.charts[i]))} remove={()=>edit(s=>s.charts.splice(i,1))}/>)}</>}
  </>:<>
- <FileImport doc={doc} commit={(next,format)=>{history.current=[];RU(null);setDoc(next);Rev(n=>n+1);L('');S('');Z('top');pane.current.scrollTop=0;M(format+' 已导入，顶部与栏目已替换')}}/></>}
+ <FileImport doc={doc} commit={commitImport}/></>}
 
  {fullPolish&&<Polish autoStart host={polishHost} snapshot={fullPolish} onClose={()=>F(null)} apply={prepared=>{if(JSON.stringify(live.current.sections)!==fullPolish.before)throw Error('全文内容已变更，请重新生成，避免覆盖新内容');const before=structuredClone(live.current.sections);const next=prepared.sections.map(({sourceIds,...section})=>section);RU({before,after:JSON.stringify(next)});update(d=>d.sections=next);Rev(n=>n+1)}}/>}
  </aside><Separator/><div className="ps-pane" ref={pane}><main ref={paper} className="ps-paper"><Sheet zone="top" layers={doc.top} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/><div className="ps-middle" style={{backgroundImage:'url('+doc.theme.middle+')'}}>{sections.map((s,i)=><section key={s.id} data-section={i} className="ps-block" style={{background:doc.theme.card,color:doc.theme.ink}} onDoubleClick={()=>{S(s.id);T('栏目')}}><h2 className="ps-btitle" style={{background:doc.theme.plaque}}>{s.title||'请填写主标题'}</h2>{s.sub.trim()&&<h3 className="ps-sub">{s.sub}</h3>}<div className="ps-body"><ChartBody html={s.html} charts={s.charts}/></div></section>)}</div><Sheet zone="bottom" layers={doc.bottom} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/></main><div className="ps-tail-space"/></div></div></dialog>

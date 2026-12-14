@@ -1,10 +1,10 @@
 # WeeklyReport · 双周海报工作室
 
-面向 DSH 的项目周报与双周报插件，当前版本 **1.30.0**。
+面向 DSH 的项目周报与双周报插件，源码版本 **1.30.4**。
 
 - 三套内置信纸、自定义背景与模板、图层编辑和文字对齐。
-- 动态栏目、富文本、图片、表格、里程碑和甘特图。
-- Word / Markdown 统一导入，解析预览、目录过滤和章节调整。
+- 动态栏目、富文本、图片、表格、里程碑和甘特图。内置信纸默认使用一个居中刊尾文本框，已有草稿保留原图层。
+- Word / Markdown 统一导入，支持混合编号与无编号标题、目录过滤和章节调整，保留表格对齐。
 - 当前栏目 / 全文 AI 润色、AI 6G 热点资讯。
 - 高、中、低风险标签及图标插入。
 - Markdown、高清 PDF、图片、EML 导出与 Outlook 撰写入口。
@@ -17,12 +17,14 @@
 
 ## Windows 安装到 DSH
 
-[下载 TGZ 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.0/local-poster-studio-1.30.0.tgz) · [下载 ZIP 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.0/WeeklyReport-DSH-1.30.0.zip)
+1.30.4 提供 TGZ 和 ZIP 安装包。
+
+[下载 TGZ 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.4/local-poster-studio-1.30.4.tgz) · [下载 ZIP 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.4/WeeklyReport-DSH-1.30.4.zip)
 
 在 DSH 的本地安装入口填写完整路径，不要带引号。两种方式任选其一。
 
-- **TGZ** 直接填写下载后的文件路径，例如 `C:\DSH\local-poster-studio-1.30.0.tgz`，无需解压。
-- **ZIP** 将 `WeeklyReport-DSH-1.30.0.zip` 全部解压到固定目录，例如 `C:\DSH\WeeklyReport`。选择能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js` 的文件夹，不要选择 ZIP 或单个 JSON 文件。
+- **TGZ** 直接填写下载后的文件路径，例如 `C:\DSH\local-poster-studio-1.30.4.tgz`，无需解压。
+- **ZIP** 将 `WeeklyReport-DSH-1.30.4.zip` 全部解压到固定目录，例如 `C:\DSH\WeeklyReport`。选择能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js` 的文件夹，不要选择 ZIP 或单个 JSON 文件。
 
 如果下载的是 GitHub 的 **Code → Download ZIP**，得到的是源码。先按下方步骤构建，再选择 `poster-studio\bundle` 的绝对路径。仓库根目录和开发目录 `poster-studio` 都不能作为插件直接安装。
 
@@ -51,4 +53,4 @@ DSH 插件名称为 `@local/poster-studio`。模型和联网调用使用当前 D
 
 安装包、构建目录、依赖、旧版本与过程截图不纳入 Git。项目包含示例内容，不代表真实业务数据。
 
-导出邮件中正文保持可编辑，标题牌匾和复杂装饰以嵌入图片保留；邮件客户端可能有渲染差异，尚不能保证所有 Outlook 版本与预览逐像素一致。
+导出邮件中正文保持可编辑，标题牌匾和中部两侧底纹以嵌入图片保留；邮件客户端可能有渲染差异，尚不能保证所有 Outlook 版本与预览逐像素一致。

@@ -1,11 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {parseWord,applyWord} from './word';
 import {clean,escapeHTML,importMD} from './model';
+import {headingText} from '../heading';
 const supported=/\.(docx|md|markdown)$/i;
 function markdownPreview(text,current,filename){
- const imported=importMD(text,current),embedded=/<!-- poster-studio-v1 /.test(text);
+ const warnings=[];
+ const imported=importMD(text,current,count=>warnings.push('有 '+count+' 张 Markdown 图片使用外部地址或相对路径，已保留图片名称或链接。文档中的内嵌图片可直接导入。')),embedded=/<!-- poster-studio-v1 /.test(text);
  const title=text.match(/^#\s+(.+)$/m)?.[1]?.trim()||filename.replace(/\.(md|markdown)$/i,'');
- return {title,subtitle:embedded?imported.top.find(l=>l.role==='report-subtitle')?.text||'':'',period:embedded?imported.top.find(l=>l.role==='report-period')?.text||'':'',sections:imported.sections,warnings:[]};
+ return {title,subtitle:embedded?imported.top.find(l=>l.role==='report-subtitle')?.text||'':'',period:embedded?imported.top.find(l=>l.role==='report-period')?.text||'':'',sections:imported.sections,warnings};
 }
 export function FileImport({doc,commit}){
  const picker=useRef(),sequence=useRef(0),[preview,P]=useState(null),[file,F]=useState(null),[error,E]=useState(''),[busy,B]=useState(false),[hover,H]=useState(false),[editing,V]=useState(null);
@@ -19,7 +21,12 @@ export function FileImport({doc,commit}){
    const word=/\.docx$/i.test(candidate.name);
    const parsed=word?parseWord(await candidate.arrayBuffer(),candidate.name):markdownPreview(await candidate.text(),doc,candidate.name);
    if(sequence.current!==token)return;
-   P(parsed);F({name:candidate.name,word});
+   const sections=parsed.sections.map(section=>({
+    ...section,
+    title:headingText(section.title)||section.title,
+   }));
+   P({...parsed,sections});
+   F({name:candidate.name,word});
   }catch(error){if(sequence.current===token)E(error.message||'文件解析失败，请检查文件格式')}
   finally{if(sequence.current===token)B(false)}
  }

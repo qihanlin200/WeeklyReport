@@ -1,3 +1,4 @@
+import {sectionCandidates} from './section-detection';
 import {decorateRiskTables} from './risk-badges';
 import themes from './themes.json';
 import {applyReportStyle} from './report-design';
@@ -10,7 +11,7 @@ export const id=()=>crypto.randomUUID();
 export const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const imageOK=s=>typeof s==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(s);
 export function clean(html){
- const tmp=document.createElement('div');tmp.innerHTML=DOMPurify.sanitize(String(html),{ALLOWED_TAGS:['p','div','br','h1','h2','h3','h4','strong','b','i','em','u','s','a','ol','ul','li','span','blockquote','img','pre','code','table','thead','tbody','tr','th','td'],ALLOWED_ATTR:['href','src','alt','class','style','data-chart-id','data-news-card','data-report-style','colspan','rowspan']});
+ const tmp=document.createElement('div');tmp.innerHTML=DOMPurify.sanitize(String(html),{ALLOWED_TAGS:['p','div','br','h1','h2','h3','h4','strong','b','i','em','u','s','a','ol','ul','li','span','blockquote','img','pre','code','table','thead','tbody','tr','th','td'],ALLOWED_ATTR:['href','src','alt','class','style','data-chart-id','data-news-card','data-report-style','align','colspan','rowspan']});
  for(const el of tmp.querySelectorAll('[style]')){
   const allowed={
    color:/^(#[a-f0-9]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i,
@@ -26,6 +27,15 @@ export function clean(html){
   el.removeAttribute('style');
   for(const [k,v] of entries)el.style.setProperty(k,v);
  }
+ for(const node of tmp.querySelectorAll('[align]')){
+  const align=node.getAttribute('align').toLowerCase();
+  if(node.matches('td,th,p')&&!node.style.textAlign&&/^(left|center|right|justify)$/.test(align))node.style.textAlign=align;
+  node.removeAttribute('align');
+ }
+ for(const cell of tmp.querySelectorAll('td,th')){
+  if(cell.style.textAlign||cell.matches('[class*=ql-align-]'))cell.setAttribute('data-source-align','true');
+  else if(cell.getAttribute('data-source-align')==='true')cell.style.textAlign='left';
+ }
  for(const node of tmp.querySelectorAll('[data-report-style]')){if(node.matches('p,h3,h4,li,blockquote'))applyReportStyle(node,node.getAttribute('data-report-style'));else node.removeAttribute('data-report-style')}
  for(const a of tmp.querySelectorAll('a'))if(!/^https?:\/\//i.test(a.getAttribute('href')||''))a.removeAttribute('href');
  for(const img of tmp.querySelectorAll('img'))if(!imageOK(img.getAttribute('src')))img.remove();
@@ -40,7 +50,7 @@ export function template(index=0){
  // The preset logo is an editable image layer.
  const logo={id:id(),type:'image',src:require('../icon.png'),x:42,y:27,w:40,h:40};top[0].x=93;
  const names=[null,['研究动态','合作交流','研发记录','方法实践','团队贡献'],['行业观察','生态合作','项目推进','实践分享','人物纪事']][index];
- return {version:1,theme:structuredClone(themes[index]),top:[logo,...top],bottom:[layer('项目交流与成果征集',38,35,30),{...layer('欢迎提交合作进展、研发成果与实践案例。\n历史示例，内部事项为模拟数据。',38,92,19),h:85}],sections:sample.map((s,i)=>({...structuredClone(s),title:names?.[i]||s.title,id:id()}))};
+ return {version:1,theme:structuredClone(themes[index]),top:[logo,...top],bottom:[{...layer('2026年XX月XX日 | 编发：NGC项目组',30,83,22),w:700,h:44,align:'center',role:'imprint'}],sections:sample.map((s,i)=>({...structuredClone(s),title:names?.[i]||s.title,id:id()}))};
 }
 export const asBase64=text=>{const bytes=new TextEncoder().encode(text);let str='';for(let i=0;i<bytes.length;i+=8192)str+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(str)};
 const fromBase64=text=>new TextDecoder().decode(Uint8Array.from(atob(text),c=>c.charCodeAt(0)));
@@ -71,17 +81,79 @@ export function markdown(d){
  const body=d.sections.map(s=>'## '+s.title+'\n\n'+(s.sub?'_'+s.sub+'_\n\n':'')+td.turndown(s.html)+s.charts.map(c=>'\n\n'+(c.type==='gantt'?'甘特图':'里程碑')+'\n'+c.rows.map(r=>'- '+r.start+' 至 '+r.end+' '+r.name).join('\n')).join('')).join('\n\n');
  return '# '+(d.top.find(l=>l.type==='text'&&l.size>=32)?.text||'项目双周同步')+'\n\n'+body+'\n\n<!-- poster-studio-v1 '+asBase64(JSON.stringify(d))+' -->\n';
 }
-export function importMD(text,current){
+export function importMD(text,current,onSkippedImages=()=>{}){
  const marker=text.match(/<!-- poster-studio-v1 ([A-Za-z0-9+/=]+) -->/);
  let doc=marker?validate(JSON.parse(fromBase64(marker[1]))):structuredClone(current);
  const readable=text.replace(/<!-- poster-studio-v1 [\s\S]*?-->/g,'').trim();
  if(marker&&markdown(doc).split('<!-- poster-studio-v1')[0].trim()===readable)return doc;
- const sections=[];let title='正文',lines=[];
- function flush(){if(lines.some(x=>x.trim())||title!=='正文'){sections.push({...newSection(),title,html:clean(marked.parse(lines.join('\n')))});lines=[]}}
- for(const line of readable.split(/\r?\n/)){
-  if(/^#\s+/.test(line)&&!sections.length&&!lines.some(x=>x.trim())){const item=doc.top.find(l=>l.type==='text'&&l.size>=32);if(item)item.text=line.slice(2);continue}
-  if(/^##\s+/.test(line)){flush();title=line.slice(3).trim()||'正文'}else lines.push(line);
- }flush();if(!sections.length)throw Error('Markdown 没有可导入的内容');doc.sections=sections;return doc;
+ // Quill treats TH as a paragraph and whitespace between THEAD/TBODY as an extra row.
+ const renderer=new marked.Renderer();
+ let skippedImages=0;
+ renderer.image=({href,text})=>{
+  if(imageOK(href))return '<img src="'+escapeHTML(href)+'" alt="'+escapeHTML(text)+'">';
+  skippedImages++;
+  const label=escapeHTML(text||'图片');
+  return /^https?:\/\//i.test(href)?'<a href="'+escapeHTML(href)+'">'+label+'</a>':label;
+ };
+ function headingImages(text){
+  const box=document.createElement('div');
+  box.innerHTML=clean(marked.parseInline(text,{renderer}));
+  const images=[...box.querySelectorAll('img')];
+  return {
+   title:box.textContent.trim()||images[0]?.alt||'正文',
+   html:images.map(image=>'<p>'+image.outerHTML+'</p>\n').join(''),
+  };
+ }
+ renderer.table=function({header,rows}){
+  const row=cells=>'<tr>'+cells.map(cell=>{
+   const value=this.parser.parseInline(cell.tokens);
+   return '<td style="text-align:'+(cell.align||'left')+'">'+(cell.header?'<strong>'+value+'</strong>':value)+'</td>';
+  }).join('')+'</tr>';
+  return '<table><tbody>'+[header,...rows].map(row).join('')+'</tbody></table>';
+ };
+ const sections=[];let title='正文',lines=[],coverImages='';
+ function flush(){if(lines.some(x=>x.trim())||title!=='正文'){sections.push({...newSection(),title,html:clean(marked.parse(lines.join(''),{renderer}))});lines=[]}}
+ const blocks=[];
+ for(const token of marked.lexer(readable)){
+  if(token.type==='heading'&&token.depth===1&&!blocks.length){
+   const heading=headingImages(token.text);
+   const item=doc.top.find(l=>l.type==='text'&&l.size>=32);if(item)item.text=heading.title;
+   coverImages+=heading.html;
+   continue;
+  }
+  if(token.type==='space'){if(blocks.length)blocks.at(-1).raw+=token.raw;continue}
+  // An isolated "1. Heading" can be parsed as a Markdown list. Preserve real lists verbatim.
+  if(token.type==='list'&&token.ordered&&token.items.length===1&&!token.raw.trim().includes('\n')){
+   const text=token.raw.trim();
+   blocks.push({type:'p',raw:token.raw,text,plain:text,html:token.raw,size:11,bold:false});
+  }else if(token.type==='paragraph'||token.type==='heading'){
+   const explicit=token.type==='heading';
+   const parts=explicit?[token.raw]:token.raw.split(/(?<=\n)/);
+   for(const raw of parts){
+    const value=explicit?token.text:raw.trim();
+    const bold=value.match(/^(?:\*\*(.+)\*\*|__(.+)__)$/);
+    const text=(bold?.[1]||bold?.[2]||value).trim();
+    blocks.push({type:'p',raw,text,plain:text,html:raw,bold:!!bold,size:11,level:explicit?Math.max(0,token.depth-2):undefined});
+   }
+  }else blocks.push({type:token.type,raw:token.raw});
+ }
+ const candidates=sectionCandidates(blocks,null,11);
+ for(const b of blocks){
+  if(candidates.has(b)){
+   flush();
+   const heading=headingImages(b.text);
+   title=heading.title;
+   if(heading.html)lines.push(heading.html+'\n');
+  }
+  else lines.push(b.raw);
+ }
+ flush();
+ if(!sections.length&&coverImages)sections.push({...newSection(),title:'正文',html:''});
+ if(!sections.length)throw Error('Markdown 没有可导入的内容');
+ if(coverImages)sections[0].html=coverImages+sections[0].html;
+ if(skippedImages)onSkippedImages(skippedImages);
+ doc.sections=sections;
+ return doc;
 }
 export function newsSection(raw){
  const rows=JSON.parse(raw);if(!Array.isArray(rows)||!rows.length)throw Error('请提供非空 JSON 数组');

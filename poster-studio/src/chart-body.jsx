@@ -2,8 +2,9 @@ import React from 'react';
 import {DataView} from './data-view';
 import {presentTable} from './table-design';
 import {Chart} from './parts';
+import {spaceNumberedItems} from './numbering';
 export function ChartBody({html,charts}){
- const holder=document.createElement('div');holder.innerHTML=html;
+ const holder=document.createElement('div');holder.innerHTML=html;spaceNumberedItems(holder);
  function render(node,key){
   if(node.nodeType===3)return node.textContent;
   if(node.nodeType!==1)return null;
@@ -14,7 +15,7 @@ export function ChartBody({html,charts}){
   for(const attr of node.attributes){
    if(attr.name==='class')props.className=attr.value;
    else if(attr.name==='style'){const style={};for(const k of node.style)style[k.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=node.style.getPropertyValue(k);props.style=style}
-   else if(['href','src','alt','data-row','data-cell-background','data-report-style','colspan','rowspan'].includes(attr.name))props[{colspan:'colSpan',rowspan:'rowSpan'}[attr.name]||attr.name]=attr.value;
+   else if(['href','src','alt','data-row','data-list','data-cell-background','data-report-style','colspan','rowspan'].includes(attr.name))props[{colspan:'colSpan',rowspan:'rowSpan'}[attr.name]||attr.name]=attr.value;
   }
   const tag=node.tagName.toLowerCase();
   if(['br','img','hr'].includes(tag))return React.createElement(tag,props);

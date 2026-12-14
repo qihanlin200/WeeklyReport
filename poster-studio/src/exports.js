@@ -141,6 +141,31 @@ export async function deliver(kind,doc,poster,host,destination){
  return saved+(longPage&&pages.length>1?'（超长内容已自动分为 '+pages.length+' 张连续长页）':'');
 }
 
+// Word-based Outlook can discard CSS and HTML backgrounds. Carry each visible
+// gutter as ordinary inline CID images, aligned with the repeating paper texture.
+async function paperEdges(source,width,attachment){
+ const texture=new Image();texture.src=source;await texture.decode();
+ const period=width*texture.naturalHeight/texture.naturalWidth;
+ const canvas=document.createElement('canvas');
+ return (right,gutter,offset,height)=>{
+  if(gutter<=0||height<=0)return '';
+  const start=right?width-gutter:0;
+  const pieces=[];
+  for(let y=0;y<height;y+=900){
+   const h=Math.min(900,height-y);
+   canvas.width=gutter;canvas.height=h;
+   const ctx=canvas.getContext('2d');
+   const phase=((offset+y)%period+period)%period;
+   for(let top=-phase;top<h;top+=period)ctx.drawImage(texture,-start,top,width,period);
+   const cid=attachment(canvas.toDataURL('image/png'));
+   pieces.push('<tr><td style="padding:0;font-size:0;line-height:0"><img alt="" width="'+gutter+'" height="'+h+'" src="'+cid+'" style="display:block;border:0;width:100%;max-width:'+gutter+'px;height:auto"></td></tr>');
+  }
+  const [r,g,b]=canvas.getContext('2d').getImageData(Math.floor(gutter/2),0,1,1).data;
+  const fallback='#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  return '<td valign="top" bgcolor="'+fallback+'" width="'+gutter+'" style="width:'+gutter+'px;padding:0;vertical-align:top;font-size:0;line-height:0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'+pieces.join('')+'</table></td>';
+ };
+}
+
 async function mailContent(doc,poster,posterMode){
  const desktopWidth=posterMode?960:1100;
  const images=[];function image(data,alt,width){const key='asset'+images.length+'@poster';images.push([key,data]);return '<img width="'+width+'" style="width:100%;max-width:'+width+'px;height:auto;display:block" alt="'+escapeHTML(alt)+'" src="cid:'+key+'">'}
@@ -165,6 +190,8 @@ async function mailContent(doc,poster,posterMode){
   const relative=node=>({top:Math.round((node.getBoundingClientRect().top-rect.top)/zoom),bottom:Math.round((node.getBoundingClientRect().bottom-rect.top)/zoom)});
   const attachment=data=>{const key='asset'+images.length+'@poster';images.push([key,data]);return 'cid:'+key};
   const background=attachment(doc.theme.middle);
+  const edges=await paperEdges(doc.theme.middle,desktopWidth,attachment);
+  const middleTop=relative(poster.querySelector('.ps-middle')).top;
   const top=poster.querySelector('.ps-top'),bottom=poster.querySelector('.ps-bottom');
   const head=image((await capture(top,{scale:2})).toDataURL('image/png'),'封面',desktopWidth);
   const tail=image((await capture(bottom,{scale:2})).toDataURL('image/png'),'刊尾',desktopWidth);
@@ -198,12 +225,13 @@ async function mailContent(doc,poster,posterMode){
    }
    const cardStyle=getComputedStyle(card),bodyStyle=getComputedStyle(body);
    const outer=Math.round((card.getBoundingClientRect().left-rect.left)/zoom*ratio),innerWidth=desktopWidth-2*outer;
+   const edge=right=>edges(right,outer,bounds.top-middleTop,bounds.bottom-bounds.top);
    const horizontalPadding=parseFloat(cardStyle.paddingLeft)*ratio;
-   rows.push('<tr><td background="'+background+'" style="padding:0;background-image:url(\''+background+'\');background-repeat:repeat-y;background-size:100% auto"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tr><td width="'+outer+'" style="width:'+outer+'px;font-size:0">&nbsp;</td><td bgcolor="'+doc.theme.card+'" style="background:'+doc.theme.card+';border-left:'+(parseFloat(cardStyle.borderLeftWidth)*ratio)+'px solid '+cardStyle.borderLeftColor+';border-right:'+(parseFloat(cardStyle.borderRightWidth)*ratio)+'px solid '+cardStyle.borderRightColor+';box-sizing:border-box;padding:0 '+horizontalPadding+'px;vertical-align:top;font-size:'+(parseFloat(bodyStyle.fontSize)*ratio)+'px;line-height:'+(parseFloat(bodyStyle.lineHeight)*ratio)+'px;color:'+doc.theme.ink+'">'+clone.innerHTML+'</td><td width="'+outer+'" style="width:'+outer+'px;font-size:0">&nbsp;</td></tr></table></td></tr>');
+   rows.push('<tr><td background="'+background+'" style="padding:0;background-image:url(\''+background+'\');background-repeat:repeat-y;background-size:100% auto"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tr>'+edge(false)+'<td bgcolor="'+doc.theme.card+'" style="background:'+doc.theme.card+';border-left:'+(parseFloat(cardStyle.borderLeftWidth)*ratio)+'px solid '+cardStyle.borderLeftColor+';border-right:'+(parseFloat(cardStyle.borderRightWidth)*ratio)+'px solid '+cardStyle.borderRightColor+';box-sizing:border-box;padding:0 '+horizontalPadding+'px;vertical-align:top;font-size:'+(parseFloat(bodyStyle.fontSize)*ratio)+'px;line-height:'+(parseFloat(bodyStyle.lineHeight)*ratio)+'px;color:'+doc.theme.ink+'">'+clone.innerHTML+'</td>'+edge(true)+'</tr></table></td></tr>');
    await strip(bounds.bottom,cardBounds.bottom,section.title+' · 栏目收尾');cursor=cardBounds.bottom;
   }
   await strip(cursor,relative(bottom).top,'信纸收尾背景');
-  const html='<html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0"><table role="presentation" width="'+desktopWidth+'" align="center" cellpadding="0" cellspacing="0" style="width:'+desktopWidth+'px;max-width:100%;margin:0 auto;table-layout:fixed;border-collapse:collapse;font-family:Arial,\'Microsoft YaHei\',sans-serif"><tr><td style="padding:0;font-size:0;line-height:0">'+head+'</td></tr>'+rows.join('')+'<tr><td style="padding:0;font-size:0;line-height:0">'+tail+'</td></tr></table></body></html>';
+  const html='<html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0"><table role="presentation" width="'+desktopWidth+'" align="center" cellpadding="0" cellspacing="0" style="width:'+desktopWidth+'px;max-width:100%;margin:0 auto;table-layout:fixed;border-collapse:collapse;font-family:\'PingFang SC\',\'Microsoft YaHei\',SimHei,sans-serif"><tr><td style="padding:0;font-size:0;line-height:0">'+head+'</td></tr>'+rows.join('')+'<tr><td style="padding:0;font-size:0;line-height:0">'+tail+'</td></tr></table></body></html>';
   return {html,images};
   }finally{desktop.remove()}
  }

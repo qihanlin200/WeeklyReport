@@ -30,7 +30,7 @@ export function presentTable(table){
   if(!i&&!s.width)s.width=weights[j]/sum*100+'%';
   if(!s.backgroundColor&&!cell.hasAttribute('data-cell-background'))s.backgroundColor=!i?colors.soft:i%2?'#ffffff':'#f7fafb';
   if(!i){s.fontWeight='700';s.borderBottom='2px solid '+colors.accent;return}
-  if(!s.textAlign)s.textAlign=/等级|负责人|责任人|姓名|状态|级别/.test(head)?'center':n?'right':'left';
+  if(!s.textAlign&&!cell.matches('[class*=ql-align-],[data-source-align]')&&!cell.querySelector('[style*="text-align"]'))s.textAlign=/等级|负责人|责任人|姓名|状态|级别/.test(head)?'center':n?'right':'left';
   if(/状态/.test(head)&&!cell.querySelector('img,a')){
    const color=/^(已完成|已关闭|已交付|已解决)$/.test(raw)?'#147458':/^(进行中|跟踪中|处理中|验证中)$/.test(raw)?'#2169a3':/^(延期|已延期|阻塞|待确认)$/.test(raw)?'#96500d':'';
    if(color&&!s.color){s.color=color;s.fontWeight='700'}
