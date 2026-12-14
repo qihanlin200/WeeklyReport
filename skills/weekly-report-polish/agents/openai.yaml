@@ -1,4 +1,0 @@
-interface:
-  display_name: "周报智能润色"
-  short_description: "润色 5G/6G 核心网项目周报，保留事实与主题，设计阅读层级、配色和数据图表"
-  default_prompt: "使用 $weekly-report-polish 润色当前选中的周报内容，保留数据归属、单位、测试条件、事实和现有主题，按信息关系优化层级、配色与排版，并依据数据选择可支持的图表。"
