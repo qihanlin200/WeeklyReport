@@ -400,7 +400,7 @@ export function installPolish(ctx){
  ctx.commands.register({name:'poster-studio-polish',description:'使用周报智能润色 skill 处理当前周报栏目',recordInput:false,async handler({rawInput,agent}){
   try{
    const request=JSON.parse(rawInput),owner=agent.session.id;
-   if(request.action==='capabilities')return {kind:'success',text:JSON.stringify({skill:'weekly-report-polish',version:'1.30.7',headingSupport:true,retrySupport:true,timeoutSupport:true})};
+   if(request.action==='capabilities')return {kind:'success',text:JSON.stringify({skill:'weekly-report-polish',version:'1.30.8',headingSupport:true,retrySupport:true,timeoutSupport:true})};
    for(const [id,job] of jobs)if(job.finishedAt&&Date.now()-job.finishedAt>900000)jobs.delete(id);
    if(request.action==='start'){
     validInput(request.input);if([...jobs.values()].some(j=>j.owner===owner&&j.status==='running'))throw Error('当前会话已有润色任务，请先取消或等待完成');

@@ -1,6 +1,6 @@
 # WeeklyReport · 双周海报工作室
 
-面向 DSH 的项目周报与双周报插件，源码版本 **1.30.7**。
+面向 DSH 的项目周报与双周报插件，源码版本 **1.30.8**。
 
 - 三套内置信纸、自定义背景与模板、图层编辑和文字对齐。
 - 动态栏目、富文本、图片、表格、里程碑和甘特图。内置信纸默认使用一个居中刊尾文本框，已有草稿保留原图层。
@@ -19,7 +19,7 @@
 
 从 [打包 DSH TGZ](https://github.com/qihanlin200/WeeklyReport/actions/workflows/package-dsh.yml) 的成功运行记录中下载对应版本的安装包。然后在 DSH 的本地安装入口填写完整路径。
 
-- **TGZ** 直接选择下载好的文件，例如 `C:\DSH\local-poster-studio-1.30.7.tgz`，无需解压。
+- **TGZ** 直接选择下载好的文件，例如 `C:\DSH\local-poster-studio-1.30.8.tgz`，无需解压。
 - **ZIP** 如使用本地构建生成的安装 ZIP，先全部解压。安装时选择能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js` 的文件夹。
 
 如果下载的是 GitHub 的 **Code → Download ZIP**，得到的是源码。先按下方步骤构建，再选择 `poster-studio\bundle` 的绝对路径。仓库根目录和开发目录 `poster-studio` 都不能作为插件直接安装。

@@ -2,7 +2,7 @@ import {inspectTable,markTable} from './table-design';
 import {clean,id,escapeHTML} from './model';
 import {newsCardHTML} from './news-card';
 import {leadingNumberMarker} from './paragraph-structure';
-import {designText,keepSourceList,reportFieldLabels,splitReportParagraph} from './report-design';
+import {designText,keepSourceList,reportFieldLabels,reportPeerRoles,splitReportParagraph} from './report-design';
 export function snapshotPolish(q,section,range,theme){
  const full=q.root.innerHTML,selection=range?.length?{index:range.index,length:range.length}:null;
  const selected=selection?q.getContents(selection.index,selection.length):null;
@@ -11,11 +11,13 @@ export function snapshotPolish(q,section,range,theme){
   const box=document.createElement('div');box.innerHTML=html;
   const blocks=[...box.children].flatMap((original,index)=>
    splitReportParagraph(original).map((node,line)=>({original,index,node,line})));
-  const labels=reportFieldLabels(blocks.map(block=>block.node));
+  const nodes=blocks.map(block=>block.node);
+  const labels=reportFieldLabels(nodes),peerRoles=reportPeerRoles(nodes,labels);
   return blocks.map(({original,index,node,line},i)=>{
     const readable=node.cloneNode(true);for(const br of readable.querySelectorAll('br'))br.replaceWith(document.createTextNode('\n'));for(const image of readable.querySelectorAll('img[alt]'))image.replaceWith(document.createTextNode(image.alt));for(const boundary of readable.querySelectorAll('td,th,p,li,tr'))boundary.appendChild(document.createTextNode('\n'));
     const source={id:'block-'+index+(line?'-line-'+line:''),originalHTML:line?'':original.outerHTML,kind:'text',heading:node.matches('h1,h2,h3,h4'),html:node.outerHTML,text:readable.textContent,links:[...node.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')),quoted:node.tagName==='BLOCKQUOTE'};
     if(labels[i])source.fieldLabel=labels[i];
+    if(peerRoles[i])source.peerRole=peerRoles[i];
     const marker=node.matches('p')&&leadingNumberMarker(source.text);
     if(marker)source.numberMarker=marker;
     if(node.matches('ol,ul'))source.listItems=node.querySelectorAll('li').length;
@@ -59,8 +61,9 @@ export function previewPolish(snapshot,result,scope,addCharts,choices={}){
  const headingHTML=h=>'<h2>'+escapeHTML(h.title)+'</h2>'+(h.sub?'<p class="ps-polish-heading-sub">'+escapeHTML(h.sub)+'</p>':'');
  const preserve=new Set(result.preserveItems);
  const parts=new Map(sources.map(source=>{
-  if(preserve.has(source.id))return [source.id,source.html+(anchors.get(source.id)||'')];
-  const edit=result.items.find(x=>x.id===source.id);let text=source.html;if(source.protectedType==='section'){const heading=headingFor(source.sectionId);if(heading)text=headingHTML(heading)}
+  const kept=preserve.has(source.id);
+  if(kept&&(source.kind!=='text'||!source.peerRole))return [source.id,source.html+(anchors.get(source.id)||'')];
+  const edit=kept?undefined:result.items.find(x=>x.id===source.id);let text=source.html;if(source.protectedType==='section'){const heading=headingFor(source.sectionId);if(heading)text=headingHTML(heading)}
   if(source.tablePlan&&!result.skipTables?.includes(source.id)){
    const choice=tableChoice(source,choices);
    if(choice!=='plain')text=markTable(text,addCharts?choice:'table',snapshot.palette);
