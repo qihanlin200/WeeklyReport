@@ -34,6 +34,9 @@ export function ProcessLog({sources,progress,result,busy,error,startedAt,connect
  if(topics)steps.push(topics);
  for(const s of tables)steps.push(s.tablePlan.kind+' · 初选 '+views[s.tablePlan.options[0]]+' · '+s.tablePlan.reason);
  if(connected)steps.push('已提交至当前 DSH 模型');
+ const batched=progress?.totalBatches>1;
+ const batchStatus=batched?'已处理 '+progress.completedBatches+' / '+progress.totalBatches+' 批':'';
+ if(batchStatus)steps.push(batchStatus);
  if(progress?.retry)steps.push('自动重试 '+progress.retry+' / '+progress.maxRetries+' · '+progress.retryReason);
  if(progress?.thinking)steps.push('模型已进入分析阶段');
  for(const s of received)steps.push('已接收区块 · '+s.text.trim().slice(0,36));
@@ -42,7 +45,7 @@ export function ProcessLog({sources,progress,result,busy,error,startedAt,connect
   steps.push('校验完成 · 采用 '+result.items.length+' 个区块的修改'+(roles.length?' · '+roles.join('、'):''));
   steps.push(...result.warnings);
  }
- const status=error?'本轮未完成':result?.fallback?'重试结束，已保留原文':result?'已生成预览':!connected?'连接润色服务':!progress?'等待模型输出':progress.stage==='retrying'?'正在自动重试 '+progress.retry+' / '+progress.maxRetries:progress.stage==='thinking'?'模型正在分析原文':stage===2?'正在核对数字、状态和来源':'正在接收润色稿';
+ const status=error?'本轮未完成':result?.fallback?'重试结束，已保留原文':result?'已生成预览':!connected?'连接润色服务':!progress?'等待模型输出':progress.stage==='retrying'?'正在自动重试 '+progress.retry+' / '+progress.maxRetries:progress.stage==='thinking'?'模型正在分析原文':batched?batchStatus:stage===2?'正在核对数字、状态和来源':'正在接收润色稿';
  return <details className="ps-process" open={busy}>
   <summary><strong role="status">{status}</strong><span>{seconds} 秒{progress?.characters?' · 已接收 '+progress.characters+' 字符':''}</span></summary>
   <ol>{stages.map((name,i)=><li key={name} className={i<stage||result?'done':stage===i&&!error?'active':''}><b>{i<stage||result?'✓':i+1}</b>{name}</li>)}</ol>

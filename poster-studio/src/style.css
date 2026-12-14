@@ -355,3 +355,8 @@
 :is(.ps-body,.ps-polish-paper,.ps-shell .ps-side .ql-editor) .ps-number-gap{margin-top:.6em}
 
 :is(.ps-body,.ps-polish-paper,.ps-shell .ps-side .ql-editor) :is(ol>li:not([data-list=bullet])+li:not([data-list=bullet]),.ps-number-gap)[data-report-style]{margin-top:.9em!important}
+
+.ps-shell .ps-side .ps-polish-options input[type=number]{
+ display:block;width:105px;min-height:38px;margin-top:4px;padding:7px 10px;
+ border:1px solid #d4e1e3;border-radius:7px;color:#355d68;background:#fff;font-size:14px
+}

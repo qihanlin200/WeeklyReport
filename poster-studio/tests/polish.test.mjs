@@ -81,3 +81,106 @@ test('cancellation stops retries immediately',async()=>{
  },'rules'),{name:'AbortError'});
  assert.equal(requests.length,1);
 });
+
+function longReport(){
+ const headings=[],items=[];
+ for(let section=0;section<3;section++){
+  const id='h'+section;
+  const text='测试内容按期推进。'.repeat(240);
+  headings.push({id,title:'测试进展',sub:'',text});
+  items.push({id:'section-'+section,kind:'locked',protectedType:'section',sectionId:id,text:'测试进展'});
+  items.push({id:'s'+section+'-block-0',kind:'text',text});
+ }
+ return {mode:'polish',items,headings};
+}
+function concurrentModel(reply){
+ return {async prepareCall(){return {async *stream(options){
+  const input=JSON.parse(options.messages[0].content[0].text);
+  const result=await reply(input,options.signal);
+  yield {type:'text-delta',text:JSON.stringify(result)};
+ }}}};
+}
+const modelResult=input=>({
+ items:input.items.filter(item=>item.kind==='text').map(item=>({id:item.id,html:'<p>'+item.text+'</p>'})),
+ headings:input.headings?.map(heading=>({id:heading.id,title:heading.title,sub:heading.sub})),
+});
+test('long reports use bounded parallel batches, with original item and heading order in the preview',async()=>{
+ let active=0,maxActive=0;
+ const calls=[],updates=[];
+ const llm=concurrentModel(async input=>{
+  const index=calls.push(input)-1;
+  maxActive=Math.max(maxActive,++active);
+  await new Promise(resolve=>setTimeout(resolve,index===0?24:5));
+  active--;
+  return modelResult(input);
+ });
+ const report=longReport();
+ const result=await runPolish(llm,agent,report,controller().signal,p=>updates.push(p),'rules');
+ assert.equal(maxActive,2);
+ assert.deepEqual(calls.map(input=>input.headings.map(h=>h.id)),[['h0'],['h1'],['h2']]);
+ assert.deepEqual(result.items.map(item=>item.id),['s0-block-0','s1-block-0','s2-block-0']);
+ assert.deepEqual(result.headings.map(h=>h.id),['h0','h1','h2']);
+ assert.equal(updates.at(-1).completedBatches,3);
+ assert.equal(result.fallback,false);
+});
+test('job deadline preserves a completed batch even when the model ignores cancellation',async()=>{
+ const llm=concurrentModel(async input=>{
+  if(input.headings[0].id!=='h0')return new Promise(()=>{});
+  return modelResult(input);
+ });
+ const keepAlive=setTimeout(()=>{},500);
+ try{
+  const result=await runPolish(llm,agent,longReport(),controller().signal,undefined,'rules',{deadlineMs:60,requestMs:200});
+  assert.equal(result.fallback,false);
+  assert.deepEqual(result.items.map(item=>item.id),['s0-block-0']);
+  assert.deepEqual(result.preserveItems.filter(id=>id.startsWith('s')&&!id.startsWith('section')),['s1-block-0','s2-block-0']);
+  assert.match(result.warnings[0],/等待上限/);
+ }finally{clearTimeout(keepAlive)}
+});
+test('a single stuck request times out and retries without overrunning the job',async()=>{
+ let calls=0;
+ const llm=concurrentModel(input=>++calls===1?new Promise(()=>{}):modelResult(input));
+ const keepAlive=setTimeout(()=>{},500);
+ try{
+  const result=await runPolish(llm,agent,input,controller().signal,undefined,'rules',{deadlineMs:200,requestMs:20});
+  assert.equal(calls,2);
+  assert.equal(result.fallback,false);
+  assert.deepEqual(result.items.map(item=>item.id),['p1']);
+ }finally{clearTimeout(keepAlive)}
+});
+
+test('DSH applies separate default deadlines and accepts an updated running deadline',async()=>{
+ let handler;
+ const llm={prepareCall:()=>new Promise(()=>{})};
+ installPolish({effect(){},get(){return llm},commands:{register(c){handler=c.handler}}});
+ async function invoke(request){
+  const reply=await handler({agent,rawInput:JSON.stringify(request)});
+  assert.equal(reply.kind,'success',reply.text);
+  return JSON.parse(reply.text);
+ }
+ for(const [scope,expected] of [['column',5],['report',10]]){
+  const {jobId}=await invoke({action:'start',input:{...input,scope}});
+  try{
+   const initial=await invoke({action:'status',jobId});
+   assert.equal(initial.timeoutMinutes,expected);
+   const changed=await invoke({action:'set-timeout',jobId,timeoutMinutes:12});
+   assert.equal(changed.timeoutMinutes,12);
+   assert.equal((await invoke({action:'status',jobId})).timeoutMinutes,12);
+   const invalid=await handler({agent,rawInput:JSON.stringify({action:'set-timeout',jobId,timeoutMinutes:0})});
+   assert.equal(invalid.kind,'error');
+  }finally{await invoke({action:'cancel',jobId})}
+ }
+});
+
+test('rejects model changes that flatten native lists or remove an existing number marker',()=>{
+ const source={mode:'polish',items:[
+  {id:'first',kind:'text',text:'（一）配置已确认。',numberMarker:'（一）'},
+  {id:'list',kind:'text',text:'复核参数\n提交回执\n',listItems:2}
+ ]};
+ const bad={items:[{id:'first',html:'<p>配置已确认。</p>'},{id:'list',html:'<p>复核参数，提交回执。</p>'}]};
+ const failed=validatePolish(JSON.stringify(bad),source);
+ assert.equal(failed.items.length,0);
+ assert.match(failed.warnings.join(''),/编号.*列表/);
+ const good={items:[{id:'first',html:'<p><strong>（一）</strong>配置已确认。</p>'},{id:'list',html:'<ol><li>复核参数</li><li>提交回执</li></ol>'}]};
+ assert.equal(validatePolish(JSON.stringify(good),source).items.length,2);
+});

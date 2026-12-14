@@ -15,7 +15,7 @@ export function ChartBody({html,charts}){
   for(const attr of node.attributes){
    if(attr.name==='class')props.className=attr.value;
    else if(attr.name==='style'){const style={};for(const k of node.style)style[k.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=node.style.getPropertyValue(k);props.style=style}
-   else if(['href','src','alt','data-row','data-list','data-cell-background','data-report-style','colspan','rowspan'].includes(attr.name))props[{colspan:'colSpan',rowspan:'rowSpan'}[attr.name]||attr.name]=attr.value;
+   else if(['href','src','alt','data-row','data-list','data-cell-background','data-report-style','colspan','rowspan','start','value'].includes(attr.name))props[{colspan:'colSpan',rowspan:'rowSpan'}[attr.name]||attr.name]=attr.value;
   }
   const tag=node.tagName.toLowerCase();
   if(['br','img','hr'].includes(tag))return React.createElement(tag,props);

@@ -11,7 +11,7 @@ export const id=()=>crypto.randomUUID();
 export const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const imageOK=s=>typeof s==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(s);
 export function clean(html){
- const tmp=document.createElement('div');tmp.innerHTML=DOMPurify.sanitize(String(html),{ALLOWED_TAGS:['p','div','br','h1','h2','h3','h4','strong','b','i','em','u','s','a','ol','ul','li','span','blockquote','img','pre','code','table','thead','tbody','tr','th','td'],ALLOWED_ATTR:['href','src','alt','class','style','data-chart-id','data-news-card','data-report-style','align','colspan','rowspan']});
+ const tmp=document.createElement('div');tmp.innerHTML=DOMPurify.sanitize(String(html),{ALLOWED_TAGS:['p','div','br','h1','h2','h3','h4','strong','b','i','em','u','s','a','ol','ul','li','span','blockquote','img','pre','code','table','thead','tbody','tr','th','td'],ALLOWED_ATTR:['href','src','alt','class','style','data-chart-id','data-news-card','data-report-style','align','colspan','rowspan','start','value']});
  for(const el of tmp.querySelectorAll('[style]')){
   const allowed={
    color:/^(#[a-f0-9]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i,
@@ -31,6 +31,11 @@ export function clean(html){
   const align=node.getAttribute('align').toLowerCase();
   if(node.matches('td,th,p')&&!node.style.textAlign&&/^(left|center|right|justify)$/.test(align))node.style.textAlign=align;
   node.removeAttribute('align');
+ }
+ for(const [attrName,tagName] of [['start','OL'],['value','LI']]){
+  for(const el of tmp.querySelectorAll('['+attrName+']')){
+   if(el.tagName!==tagName||!/^-?\d{1,9}$/.test(el.getAttribute(attrName)))el.removeAttribute(attrName);
+  }
  }
  for(const cell of tmp.querySelectorAll('td,th')){
   if(cell.style.textAlign||cell.matches('[class*=ql-align-]'))cell.setAttribute('data-source-align','true');
@@ -73,7 +78,7 @@ export function validate(d){
  return d;
 }
 export const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
-const td=new Turndown({headingStyle:'atx'});
+const td=new Turndown({headingStyle:'atx',br:'\\'});
 td.keep(['table']);
 td.addRule('word-table',{filter:node=>node.classList?.contains('ps-word-table'),replacement:(_,node)=>'\n\n'+node.outerHTML+'\n\n'});
 td.addRule('project-chart',{filter:node=>node.hasAttribute?.('data-chart-id'),replacement:(_,node)=>'\n\n'+node.outerHTML+'\n\n'});
@@ -112,7 +117,7 @@ export function importMD(text,current,onSkippedImages=()=>{}){
   return '<table><tbody>'+[header,...rows].map(row).join('')+'</tbody></table>';
  };
  const sections=[];let title='正文',lines=[],coverImages='';
- function flush(){if(lines.some(x=>x.trim())||title!=='正文'){sections.push({...newSection(),title,html:clean(marked.parse(lines.join(''),{renderer}))});lines=[]}}
+ function flush(){if(lines.some(x=>x.trim())||title!=='正文'){sections.push({...newSection(),title,html:clean(marked.parse(lines.join(''),{renderer,breaks:true}))});lines=[]}}
  const blocks=[];
  for(const token of marked.lexer(readable)){
   if(token.type==='heading'&&token.depth===1&&!blocks.length){

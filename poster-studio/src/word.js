@@ -144,7 +144,7 @@ export function parseWord(buffer,filename){
    const elems=el.localName==='r'?[el]:descendants(el,'r');
    let part='';
    for(const run of elems){
-    let content='';for(const n of run.children){if(n.localName==='t')content+=escapeHTML(n.textContent);if(n.localName==='br')content+='<br>';if(n.localName==='tab')content+='　';if(['drawing','pict','AlternateContent'].includes(n.localName))content+=pictures(n)}
+    let content='';for(const n of run.children){if(n.localName==='t')content+=escapeHTML(n.textContent);if(n.localName==='br'||n.localName==='cr')content+='<br>';if(n.localName==='tab')content+='　';if(['drawing','pict','AlternateContent'].includes(n.localName))content+=pictures(n)}
     const rp=child(run,'rPr');
     const characterStyle=styleInfo(attr(child(rp,'rStyle'),'val'));
     if(toggle(rp,'b')??characterStyle.bold??info.bold)content='<strong>'+content+'</strong>';

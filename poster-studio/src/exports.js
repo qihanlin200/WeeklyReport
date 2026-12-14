@@ -93,7 +93,7 @@ const titleOf=d=>d.top.find(l=>l.type==='text'&&l.size>=32)?.text||'项目双周
 async function capture(node,options={}){
  await document.fonts.ready;
  await Promise.all([...node.querySelectorAll('img')].map(i=>i.decode()));
- return html2canvas(node,{backgroundColor:null,scale:1.25,...options,logging:false,windowWidth:1440,onclone:(_,root)=>{root.closest(".ps-paper").style.zoom="1";root.querySelectorAll('.ps-grip').forEach(x=>x.remove());for(const x of [root,...root.querySelectorAll('.ps-selected')])x.style.outline='none';}});
+ return html2canvas(node,{backgroundColor:null,scale:1.25,...options,logging:false,onclone:(_,root)=>{root.closest(".ps-paper").style.zoom="1";root.querySelectorAll('.ps-grip').forEach(x=>x.remove());for(const x of [root,...root.querySelectorAll('.ps-selected')])x.style.outline='none';}});
 }
 function jpeg(canvas){return canvas.toDataURL('image/jpeg',.94)}
 function parts(canvas,height){
@@ -126,7 +126,12 @@ export async function deliver(kind,doc,poster,host,destination){
  await Promise.all([...poster.querySelectorAll('img')].map(img=>img.decode()));
  const logicalWidth=poster.offsetWidth,logicalHeight=poster.scrollHeight,w=210;
  const scale=Math.max(3.3,Math.ceil((300*w/25.4)/logicalWidth*100)/100);
- const longPage=kind==='longPDF',pages=pdfPages(logicalWidth,logicalHeight,longPage);
+ const longPage=kind==='longPDF';
+ const bounds=poster.getBoundingClientRect(),zoom=bounds.width/logicalWidth;
+ const breakpoints=[...poster.querySelectorAll('.ps-body > *, .ps-body tr, .ps-body li')].map(node=>{
+  return Math.ceil((node.getBoundingClientRect().bottom-bounds.top)/zoom);
+ });
+ const pages=pdfPages(logicalWidth,logicalHeight,longPage,breakpoints);
  const pdf=new jsPDF({unit:'mm',orientation:pages[0].height>=w?'portrait':'landscape',format:[w,pages[0].height],compress:true});
  for(const [index,page] of pages.entries()){
   if(index)pdf.addPage([w,page.height],page.height>=w?'portrait':'landscape');
@@ -170,20 +175,9 @@ async function mailContent(doc,poster,posterMode){
  const desktopWidth=posterMode?960:1100;
  const images=[];function image(data,alt,width){const key='asset'+images.length+'@poster';images.push([key,data]);return '<img width="'+width+'" style="width:100%;max-width:'+width+'px;height:auto;display:block" alt="'+escapeHTML(alt)+'" src="cid:'+key+'">'}
  if(!posterMode){
-  // Desktop mail reflows at its own logical width instead of enlarging a 760px poster.
+  // Measure the same layout as the preview, then scale it for desktop mail.
   const desktop=poster.cloneNode(true),sourceWidth=poster.offsetWidth;
-  desktop.style.cssText+=';position:fixed;left:-16000px;top:0;width:1100px;zoom:1;max-width:none;margin:0;';
-  const xScale=1100/sourceWidth;
-  for(const [zone,height,originalHeight] of [['top',245,350],['bottom',135,210]]){
-   const sheet=desktop.querySelector('.ps-'+zone);sheet.style.height=height+'px';
-   for(const el of sheet.querySelectorAll('.ps-layer')){
-    el.style.left=(parseFloat(el.style.left)*xScale)+'px';el.style.width=(parseFloat(el.style.width)*xScale)+'px';
-    el.style.top=(parseFloat(el.style.top)*height/originalHeight)+'px';el.style.height=(parseFloat(el.style.height)*height/originalHeight)+'px';
-    if(!el.querySelector('img'))el.style.fontSize=Math.min(parseFloat(el.style.fontSize),zone==='top'?34:24)+'px';
-   }
-  }
-  desktop.querySelector('.ps-middle').style.padding='1px 40px 30px';
-  for(const card of desktop.querySelectorAll('.ps-block')){card.style.marginTop='40px';card.style.padding='34px 28px 20px';card.querySelector('.ps-btitle').style.cssText+=';font-size:24px;margin-top:-54px;';const sub=card.querySelector('.ps-sub');if(sub)sub.style.cssText+=';font-size:18px;margin-bottom:16px;';const body=card.querySelector('.ps-body');body.style.fontSize='18px';body.style.lineHeight='1.75';for(const h of body.querySelectorAll('h3'))if(!h.hasAttribute('data-report-style'))h.style.fontSize='20px'}
+  desktop.style.cssText+=';position:fixed;left:-16000px;top:0;width:'+sourceWidth+'px;zoom:1;max-width:none;margin:0;';
   document.body.append(desktop);poster=desktop;
   try{
   const ratio=desktopWidth/poster.offsetWidth,rect=poster.getBoundingClientRect(),zoom=rect.width/poster.offsetWidth;
@@ -207,7 +201,7 @@ async function mailContent(doc,poster,posterMode){
    const bounds=relative(body),cardBounds=relative(card);await strip(cursor,bounds.top,section.title+(section.sub?' · '+section.sub:''));
    const clone=body.cloneNode(true),sourceNodes=[body,...body.querySelectorAll('*')],targetNodes=[clone,...clone.querySelectorAll('*')];
    const properties=['font-family','font-size','font-weight','font-style','text-decoration','line-height','color','background-color','text-align','vertical-align','white-space','overflow-wrap','padding-top','padding-right','padding-bottom','padding-left','margin-top','margin-right','margin-bottom','margin-left','border-top','border-right','border-bottom','border-left','border-radius','border-collapse','table-layout','list-style-type'];
-   sourceNodes.forEach((source,i)=>{const target=targetNodes[i],style=getComputedStyle(source);target.removeAttribute('style');for(const key of properties){let value=style.getPropertyValue(key);value=value.replace(/(-?\d*\.?\d+)px/g,(_,n)=>(Number(n)*ratio).toFixed(2)+'px');if(value)target.style.setProperty(key,value)}if(source.matches('td,th')){const row=source.parentElement.getBoundingClientRect().width;if(row)target.style.width=(source.getBoundingClientRect().width/row*100).toFixed(3)+'%'}});
+   sourceNodes.forEach((source,i)=>{const target=targetNodes[i],style=getComputedStyle(source);target.removeAttribute('style');for(const key of properties){let value=style.getPropertyValue(key);value=value.replace(/(-?\d*\.?\d+)px/g,(_,n)=>(Number(n)*ratio).toFixed(2)+'px');if(value)target.style.setProperty(key,value)}if(source.matches('img')){const width=Math.round(source.getBoundingClientRect().width/zoom*ratio);if(width>0){target.setAttribute('width',width);target.style.width=width+'px'}target.removeAttribute('height')}if(source.matches('td,th')){const row=source.parentElement.getBoundingClientRect().width;if(row)target.style.width=(source.getBoundingClientRect().width/row*100).toFixed(3)+'%'}});
    for(const [i,chart] of [...body.querySelectorAll('.ps-chart')].entries()){
     const destination=clone.querySelectorAll('.ps-chart')[0];const picture=await capture(chart,{scale:2});
     destination.outerHTML=image(picture.toDataURL('image/png'),chart.querySelector('h4')?.textContent||'项目进展图',Math.round(chart.offsetWidth*ratio));
@@ -224,8 +218,8 @@ async function mailContent(doc,poster,posterMode){
     const row=table.insertRow();for(const child of [...insight.children]){const cell=row.insertCell();cell.style.verticalAlign='top';cell.style.paddingRight='12px';cell.append(child)}insight.replaceWith(table);
    }
    const cardStyle=getComputedStyle(card),bodyStyle=getComputedStyle(body);
-   const outer=Math.round((card.getBoundingClientRect().left-rect.left)/zoom*ratio),innerWidth=desktopWidth-2*outer;
-   const edge=right=>edges(right,outer,bounds.top-middleTop,bounds.bottom-bounds.top);
+   const outer=Math.round((card.getBoundingClientRect().left-rect.left)/zoom*ratio);
+   const edge=right=>edges(right,outer,Math.round((bounds.top-middleTop)*ratio),Math.round((bounds.bottom-bounds.top)*ratio));
    const horizontalPadding=parseFloat(cardStyle.paddingLeft)*ratio;
    rows.push('<tr><td background="'+background+'" style="padding:0;background-image:url(\''+background+'\');background-repeat:repeat-y;background-size:100% auto"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tr>'+edge(false)+'<td bgcolor="'+doc.theme.card+'" style="background:'+doc.theme.card+';border-left:'+(parseFloat(cardStyle.borderLeftWidth)*ratio)+'px solid '+cardStyle.borderLeftColor+';border-right:'+(parseFloat(cardStyle.borderRightWidth)*ratio)+'px solid '+cardStyle.borderRightColor+';box-sizing:border-box;padding:0 '+horizontalPadding+'px;vertical-align:top;font-size:'+(parseFloat(bodyStyle.fontSize)*ratio)+'px;line-height:'+(parseFloat(bodyStyle.lineHeight)*ratio)+'px;color:'+doc.theme.ink+'">'+clone.innerHTML+'</td>'+edge(true)+'</tr></table></td></tr>');
    await strip(bounds.bottom,cardBounds.bottom,section.title+' · 栏目收尾');cursor=cardBounds.bottom;
