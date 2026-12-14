@@ -15,6 +15,17 @@
 
 普通表格可选择指标卡、前后对照、条形、柱状、折线、环形、堆叠条、雷达及风险矩阵等视图。图表跟随原表数据，编辑数值请修改表格。单位、范围或日期不明确时优先保留明细。具体字段和限制见 [AI 润色使用说明](poster-studio/docs/ai-polish.md)。
 
+## Windows 安装到 DSH
+
+[下载 TGZ 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.0/local-poster-studio-1.30.0.tgz) · [下载 ZIP 安装包](https://github.com/qihanlin200/WeeklyReport/raw/refs/heads/downloads-v1.30.0/WeeklyReport-DSH-1.30.0.zip)
+
+在 DSH 的本地安装入口填写完整路径，不要带引号。两种方式任选其一。
+
+- **TGZ** 直接填写下载后的文件路径，例如 `C:\DSH\local-poster-studio-1.30.0.tgz`，无需解压。
+- **ZIP** 将 `WeeklyReport-DSH-1.30.0.zip` 全部解压到固定目录，例如 `C:\DSH\WeeklyReport`。选择能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js` 的文件夹，不要选择 ZIP 或单个 JSON 文件。
+
+如果下载的是 GitHub 的 **Code → Download ZIP**，得到的是源码。先按下方步骤构建，再选择 `poster-studio\bundle` 的绝对路径。仓库根目录和开发目录 `poster-studio` 都不能作为插件直接安装。
+
 ## 开发与构建
 
 需要 Node.js 和 npm。在项目根目录运行：
@@ -25,7 +36,7 @@ npm test --prefix poster-studio
 npm run build --prefix poster-studio
 ```
 
-`poster-studio/bundle/` 是可安装的 DSH 插件包，构建时会复制 `skills/weekly-report-polish`。按照 DSH 的本地插件安装机制加载该目录；更新宿主命令后保存草稿并退出、重启 DSH。
+`poster-studio/bundle/` 是可安装的 DSH 插件包，构建时会复制 `skills/weekly-report-polish`。在仓库根目录执行 `npm run package:dsh --prefix poster-studio` 可重新构建并在根目录生成 TGZ 和 ZIP。更新宿主命令后保存草稿并退出、重启 DSH。
 
 DSH 插件名称为 `@local/poster-studio`。模型和联网调用使用当前 DSH 会话的能力，不在本仓库配置 API 密钥。前端通过宿主命令执行本地保存、导出和 Outlook 操作。
 

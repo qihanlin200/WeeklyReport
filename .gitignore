@@ -3,6 +3,7 @@
 poster-studio/client.js
 poster-studio/bundle/
 *.zip
+/local-poster-studio-*.tgz
 *.log
 .env
 .env.*
