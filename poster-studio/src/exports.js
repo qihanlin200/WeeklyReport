@@ -95,7 +95,6 @@ async function capture(node,options={}){
  await Promise.all([...node.querySelectorAll('img')].map(i=>i.decode()));
  return html2canvas(node,{backgroundColor:null,scale:1.25,...options,logging:false,onclone:(_,root)=>{root.closest(".ps-paper").style.zoom="1";root.querySelectorAll('.ps-grip').forEach(x=>x.remove());for(const x of [root,...root.querySelectorAll('.ps-selected')])x.style.outline='none';}});
 }
-function jpeg(canvas){return canvas.toDataURL('image/jpeg',.94)}
 function parts(canvas,height){
  let out=[];for(let y=0;y<canvas.height;y+=height){const c=document.createElement('canvas');c.width=canvas.width;c.height=Math.min(height,canvas.height-y);c.getContext('2d').drawImage(canvas,0,y,c.width,c.height,0,0,c.width,c.height);out.push(c)}return out;
 }
@@ -146,34 +145,119 @@ export async function deliver(kind,doc,poster,host,destination){
  return saved+(longPage&&pages.length>1?'（超长内容已自动分为 '+pages.length+' 张连续长页）':'');
 }
 
-// Word-based Outlook can discard CSS and HTML backgrounds. Carry each visible
-// gutter as ordinary inline CID images, aligned with the repeating paper texture.
-async function paperEdges(source,width,attachment){
+// Tile the background without placing fixed-height images beside editable text.
+async function mailPaper(source,width,attachment){
  const texture=new Image();texture.src=source;await texture.decode();
- const period=width*texture.naturalHeight/texture.naturalWidth;
  const canvas=document.createElement('canvas');
- return (right,gutter,offset,height)=>{
-  if(gutter<=0||height<=0)return '';
-  const start=right?width-gutter:0;
-  const pieces=[];
-  for(let y=0;y<height;y+=900){
-   const h=Math.min(900,height-y);
-   canvas.width=gutter;canvas.height=h;
-   const ctx=canvas.getContext('2d');
-   const phase=((offset+y)%period+period)%period;
-   for(let top=-phase;top<h;top+=period)ctx.drawImage(texture,-start,top,width,period);
-   const cid=attachment(canvas.toDataURL('image/png'));
-   pieces.push('<tr><td style="padding:0;font-size:0;line-height:0"><img alt="" width="'+gutter+'" height="'+h+'" src="'+cid+'" style="display:block;border:0;width:100%;max-width:'+gutter+'px;height:auto"></td></tr>');
+ const period=Math.max(1,Math.round(width*texture.naturalHeight/texture.naturalWidth));
+ canvas.width=width;
+ canvas.height=Math.min(period,4096);
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#113847';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.drawImage(texture,0,0,canvas.width,period);
+ const [r,g,b]=ctx.getImageData(Math.round(width*.03),Math.floor(canvas.height/2),1,1).data;
+ const color='#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+ return {cid:attachment(canvas.toDataURL('image/png')),color};
+}
+
+function mailTable(width,content){
+ return '<table role="presentation" width="'+width+'" align="center" border="0" cellpadding="0" cellspacing="0" style="width:'+width+'px;max-width:100%;margin:0 auto;table-layout:fixed;border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;font-family:\'PingFang SC\',\'Microsoft YaHei\',SimHei,sans-serif"><tr>'+content+'</tr></table>';
+}
+
+function mailImageRow(width,image){
+ return mailTable(width,'<td style="padding:0;font-size:0;line-height:0;mso-line-height-rule:exactly">'+image+'</td>');
+}
+
+const mailBlockHeight=1000;
+function splitMailTable(source,copy,relative,ratio){
+ const tableBounds=relative(source);
+ if((tableBounds.bottom-tableBounds.top)*ratio<=mailBlockHeight||
+    source.tBodies.length!==1||source.tFoot||source.caption)return [{node:copy,...tableBounds}];
+ const body=source.tBodies[0],copyBody=copy.tBodies[0];
+ const rows=[...body.rows],copies=[...copyBody.rows];
+ const parts=[];
+ let table=copy,top=tableBounds.top,end=0;
+ for(const [i,row] of rows.entries()){
+  const bounds=relative(row);
+  if(i>0&&i>=end&&(bounds.bottom-top)*ratio>mailBlockHeight){
+   parts.push({node:table,top,bottom:bounds.top});
+   table=copy.cloneNode(false);
+   table.append(copyBody.cloneNode(false));
+   top=bounds.top;
   }
-  const [r,g,b]=canvas.getContext('2d').getImageData(Math.floor(gutter/2),0,1,1).data;
-  const fallback='#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
-  return '<td valign="top" bgcolor="'+fallback+'" width="'+gutter+'" style="width:'+gutter+'px;padding:0;vertical-align:top;font-size:0;line-height:0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">'+pieces.join('')+'</table></td>';
- };
+  if(table!==copy)table.tBodies[0].append(copies[i]);
+  // Leave vertical merges together, including a rowspan of zero (the rest of the body).
+  end=Math.max(end,...[...row.cells].map(cell=>cell.rowSpan===0?rows.length:i+cell.rowSpan));
+ }
+ return [...parts,{node:table,top,bottom:tableBounds.bottom}];
+}
+
+// Keep Word's layout tables short by breaking between complete editable blocks.
+function mailBodyBlocks(body,clone,relative,ratio){
+ const sourceNodes=[...body.childNodes],copies=[...clone.childNodes],groups=[];
+ const blocks=sourceNodes.flatMap((node,i)=>node.nodeType!==Node.ELEMENT_NODE
+  ?[{node:copies[i]}]
+  :node.matches('table')?splitMailTable(node,copies[i],relative,ratio):[{node:copies[i],...relative(node)}]);
+ let group=document.createElement('div'),top=relative(body).top;
+ groups.push({group,top});
+ for(const block of blocks){
+  if(group.children.length&&(block.bottom-top)*ratio>mailBlockHeight){
+   top=block.top;
+   group=document.createElement('div');
+   groups.push({group,top});
+  }
+  group.append(block.node);
+ }
+ clone.append(...groups.map(({group})=>group));
+ return groups;
+}
+
+function mailCard(width,paper,offset,gutter,content){
+ const edge='<td width="'+gutter+'" style="width:'+gutter+'px;padding:0;font-size:0;line-height:0"></td>';
+ const inner='<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;border-collapse:collapse"><tr>'+edge+content+edge+'</tr></table>';
+ const wordOpen='<!--[if mso]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:'+width*.75+'pt"><v:fill type="tile" src="'+paper.cid+'" color="'+paper.color+'"/><v:textbox inset="0,0,0,0" style="mso-fit-shape-to-text:true"><![endif]-->';
+ const wordClose='<!--[if mso]><p style="margin:0;mso-hide:all"><o:p>&nbsp;</o:p></p></v:textbox></v:rect><![endif]-->';
+ return mailTable(width,'<td bgcolor="'+paper.color+'" background="'+paper.cid+'" style="padding:0;vertical-align:top;background-image:url(\''+paper.cid+'\');background-repeat:repeat-y;background-size:100% auto;background-position:0 '+(-offset)+'px">'+wordOpen+inner+wordClose+'</td>');
+}
+
+function mailHTML(content){
+ return '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="UTF-8">'+
+  '<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->'+
+  '</head><body style="margin:0;padding:0">'+content+'</body></html>';
+}
+
+function mailProjectField(paragraph,labelWidth){
+ const label=paragraph.firstElementChild;
+ const {paddingTop,paddingBottom,paddingLeft,paddingRight}=paragraph.style;
+ const table=document.createElement('table');
+ table.setAttribute('role','presentation');
+ table.setAttribute('width','100%');
+ table.cellPadding='0';
+ table.cellSpacing='0';
+ table.style.cssText=paragraph.style.cssText;
+ Object.assign(table.style,{padding:'0',width:'100%',tableLayout:'fixed',borderCollapse:'separate'});
+ const row=table.insertRow();
+ const labelCell=row.insertCell(),bodyCell=row.insertCell();
+ const inset=Math.max(0,parseFloat(paddingLeft)-labelWidth);
+ labelCell.setAttribute('width',Math.ceil(labelWidth+inset));
+ labelCell.style.padding=paddingTop+' .35em '+paddingBottom+' '+inset+'px';
+ bodyCell.style.padding=paddingTop+' '+paddingRight+' '+paddingBottom+' 0';
+ for(const cell of [labelCell,bodyCell])cell.setAttribute('valign','top');
+ label.style.removeProperty('margin-left');
+ labelCell.append(label);
+ bodyCell.append(...paragraph.childNodes);
+ paragraph.replaceWith(table);
 }
 
 async function mailContent(doc,poster,posterMode){
  const desktopWidth=posterMode?960:1100;
- const images=[];function image(data,alt,width){const key='asset'+images.length+'@poster';images.push([key,data]);return '<img width="'+width+'" style="width:100%;max-width:'+width+'px;height:auto;display:block" alt="'+escapeHTML(alt)+'" src="cid:'+key+'">'}
+ const images=[];
+ const attachment=data=>{const key='asset'+images.length+'@poster';images.push([key,data]);return 'cid:'+key};
+ function image(canvas,alt,width,format='image/png'){
+  const height=Math.max(1,Math.round(canvas.height*width/canvas.width));
+  const cid=attachment(canvas.toDataURL(format,.94));
+  return '<img width="'+width+'" height="'+height+'" style="width:100%;max-width:'+width+'px;height:auto;display:block;border:0" alt="'+escapeHTML(alt)+'" src="'+cid+'">';
+ }
  if(!posterMode){
   // Measure the same layout as the preview, then scale it for desktop mail.
   const desktop=poster.cloneNode(true),sourceWidth=poster.offsetWidth;
@@ -182,18 +266,16 @@ async function mailContent(doc,poster,posterMode){
   try{
   const ratio=desktopWidth/poster.offsetWidth,rect=poster.getBoundingClientRect(),zoom=rect.width/poster.offsetWidth;
   const relative=node=>({top:Math.round((node.getBoundingClientRect().top-rect.top)/zoom),bottom:Math.round((node.getBoundingClientRect().bottom-rect.top)/zoom)});
-  const attachment=data=>{const key='asset'+images.length+'@poster';images.push([key,data]);return 'cid:'+key};
-  const background=attachment(doc.theme.middle);
-  const edges=await paperEdges(doc.theme.middle,desktopWidth,attachment);
+  const paper=await mailPaper(doc.theme.middle,desktopWidth,attachment);
   const middleTop=relative(poster.querySelector('.ps-middle')).top;
   const top=poster.querySelector('.ps-top'),bottom=poster.querySelector('.ps-bottom');
-  const head=image((await capture(top,{scale:2})).toDataURL('image/png'),'封面',desktopWidth);
-  const tail=image((await capture(bottom,{scale:2})).toDataURL('image/png'),'刊尾',desktopWidth);
-  const rows=[];let cursor=relative(top).bottom;
+  const head=image(await capture(top,{scale:2}),'封面',desktopWidth);
+  const tail=image(await capture(bottom,{scale:2}),'刊尾',desktopWidth);
+  const rows=[mailImageRow(desktopWidth,head)];let cursor=relative(top).bottom;
   async function strip(start,end,alt){
    if(end<=start)return;
    const canvas=await capture(poster,{scale:2,width:poster.offsetWidth,y:start,height:end-start});
-   rows.push('<tr><td style="padding:0;font-size:0;line-height:0">'+image(canvas.toDataURL('image/png'),alt,desktopWidth)+'</td></tr>');canvas.width=canvas.height=0;
+   rows.push(mailImageRow(desktopWidth,image(canvas,alt,desktopWidth)));canvas.width=canvas.height=0;
   }
   for(const [index,section] of doc.sections.entries()){
    const card=poster.querySelector('[data-section="'+index+'"]'),body=card?.querySelector('.ps-body');
@@ -201,10 +283,35 @@ async function mailContent(doc,poster,posterMode){
    const bounds=relative(body),cardBounds=relative(card);await strip(cursor,bounds.top,section.title+(section.sub?' · '+section.sub:''));
    const clone=body.cloneNode(true),sourceNodes=[body,...body.querySelectorAll('*')],targetNodes=[clone,...clone.querySelectorAll('*')];
    const properties=['font-family','font-size','font-weight','font-style','text-decoration','line-height','color','background-color','text-align','vertical-align','white-space','overflow-wrap','padding-top','padding-right','padding-bottom','padding-left','margin-top','margin-right','margin-bottom','margin-left','border-top','border-right','border-bottom','border-left','border-radius','border-collapse','table-layout','list-style-type'];
-   sourceNodes.forEach((source,i)=>{const target=targetNodes[i],style=getComputedStyle(source);target.removeAttribute('style');for(const key of properties){let value=style.getPropertyValue(key);value=value.replace(/(-?\d*\.?\d+)px/g,(_,n)=>(Number(n)*ratio).toFixed(2)+'px');if(value)target.style.setProperty(key,value)}if(source.matches('img')){const width=Math.round(source.getBoundingClientRect().width/zoom*ratio);if(width>0){target.setAttribute('width',width);target.style.width=width+'px'}target.removeAttribute('height')}if(source.matches('td,th')){const row=source.parentElement.getBoundingClientRect().width;if(row)target.style.width=(source.getBoundingClientRect().width/row*100).toFixed(3)+'%'}});
-   for(const [i,chart] of [...body.querySelectorAll('.ps-chart')].entries()){
+   const projectFields=[];
+   sourceNodes.forEach((source,i)=>{
+    const target=targetNodes[i],style=getComputedStyle(source);
+    target.removeAttribute('style');
+    for(const key of properties){
+     const value=style.getPropertyValue(key).replace(/(-?\d*\.?\d+)px/g,(_,n)=>(Number(n)*ratio).toFixed(2)+'px');
+     if(value)target.style.setProperty(key,value);
+    }
+    if(source.matches('img')){
+     const rect=source.getBoundingClientRect();
+     const width=Math.round(rect.width/zoom*ratio),height=Math.round(rect.height/zoom*ratio);
+     if(width>0&&height>0){target.setAttribute('width',width);target.setAttribute('height',height);target.style.width=width+'px'}
+    }
+    if(source.matches('p:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]):has(> strong:first-child)')){
+     projectFields.push([target,parseFloat(getComputedStyle(source.firstElementChild).width)*ratio]);
+    }
+    if(source.matches('[data-report-style$="-practice"] > strong:first-child')&&source.nextSibling){
+     target.after(document.createElement('br'));
+    }
+    if(source.matches('td,th')){
+     const row=source.parentElement.getBoundingClientRect().width;
+     if(row)target.style.width=(source.getBoundingClientRect().width/row*100).toFixed(3)+'%';
+    }
+   });
+   const blocks=mailBodyBlocks(body,clone,relative,ratio);
+   for(const [field,width] of projectFields)mailProjectField(field,width);
+   for(const chart of body.querySelectorAll('.ps-chart')){
     const destination=clone.querySelectorAll('.ps-chart')[0];const picture=await capture(chart,{scale:2});
-    destination.outerHTML=image(picture.toDataURL('image/png'),chart.querySelector('h4')?.textContent||'项目进展图',Math.round(chart.offsetWidth*ratio));
+    destination.outerHTML=image(picture,chart.querySelector('h4')?.textContent||'项目进展图',Math.round(chart.offsetWidth*ratio));
    }
    for(const img of clone.querySelectorAll('img')){
     const data=img.getAttribute('src');if(data?.startsWith('cid:'))continue;
@@ -219,19 +326,17 @@ async function mailContent(doc,poster,posterMode){
    }
    const cardStyle=getComputedStyle(card),bodyStyle=getComputedStyle(body);
    const outer=Math.round((card.getBoundingClientRect().left-rect.left)/zoom*ratio);
-   const edge=right=>edges(right,outer,Math.round((bounds.top-middleTop)*ratio),Math.round((bounds.bottom-bounds.top)*ratio));
    const horizontalPadding=parseFloat(cardStyle.paddingLeft)*ratio;
-   rows.push('<tr><td background="'+background+'" style="padding:0;background-image:url(\''+background+'\');background-repeat:repeat-y;background-size:100% auto"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tr>'+edge(false)+'<td bgcolor="'+doc.theme.card+'" style="background:'+doc.theme.card+';border-left:'+(parseFloat(cardStyle.borderLeftWidth)*ratio)+'px solid '+cardStyle.borderLeftColor+';border-right:'+(parseFloat(cardStyle.borderRightWidth)*ratio)+'px solid '+cardStyle.borderRightColor+';box-sizing:border-box;padding:0 '+horizontalPadding+'px;vertical-align:top;font-size:'+(parseFloat(bodyStyle.fontSize)*ratio)+'px;line-height:'+(parseFloat(bodyStyle.lineHeight)*ratio)+'px;color:'+doc.theme.ink+'">'+clone.innerHTML+'</td>'+edge(true)+'</tr></table></td></tr>');
+   const cell='<td valign="top" bgcolor="'+doc.theme.card+'" style="background-color:'+doc.theme.card+';border-left:'+(parseFloat(cardStyle.borderLeftWidth)*ratio)+'px solid '+cardStyle.borderLeftColor+';border-right:'+(parseFloat(cardStyle.borderRightWidth)*ratio)+'px solid '+cardStyle.borderRightColor+';padding:0 '+horizontalPadding+'px;font-size:'+(parseFloat(bodyStyle.fontSize)*ratio)+'px;line-height:'+(parseFloat(bodyStyle.lineHeight)*ratio)+'px;color:'+doc.theme.ink+'">';
+   for(const {group,top} of blocks)rows.push(mailCard(desktopWidth,paper,Math.round((top-middleTop)*ratio),outer,cell+group.innerHTML+'</td>'));
    await strip(bounds.bottom,cardBounds.bottom,section.title+' · 栏目收尾');cursor=cardBounds.bottom;
   }
   await strip(cursor,relative(bottom).top,'信纸收尾背景');
-  const html='<html><head><meta charset="UTF-8"></head><body style="margin:0;padding:0"><table role="presentation" width="'+desktopWidth+'" align="center" cellpadding="0" cellspacing="0" style="width:'+desktopWidth+'px;max-width:100%;margin:0 auto;table-layout:fixed;border-collapse:collapse;font-family:\'PingFang SC\',\'Microsoft YaHei\',SimHei,sans-serif"><tr><td style="padding:0;font-size:0;line-height:0">'+head+'</td></tr>'+rows.join('')+'<tr><td style="padding:0;font-size:0;line-height:0">'+tail+'</td></tr></table></body></html>';
-  return {html,images};
+  rows.push(mailImageRow(desktopWidth,tail));
+  return {html:mailHTML(rows.join('')),images};
   }finally{desktop.remove()}
  }
  const canvas=await capture(poster);if(!canvas.width||!canvas.height)throw Error('海报渲染失败');
- {
-  const html='<html><body><table role="presentation" width="960" align="center" style="width:960px;max-width:100%;margin:0 auto"><tr><td>'+parts(canvas,1800).map((c,i)=>image(jpeg(c),'双周同步 '+(i+1),desktopWidth)).join('')+'</td></tr></table></body></html>';
-  return {html,images};
- }
+ const strips=parts(canvas,Math.max(1,Math.floor(mailBlockHeight*canvas.width/desktopWidth)));
+ return {html:mailHTML(strips.map((c,i)=>mailImageRow(desktopWidth,image(c,'双周同步 '+(i+1),desktopWidth,'image/jpeg'))).join('')),images};
 }

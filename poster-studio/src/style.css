@@ -14,6 +14,27 @@
 
 /* Keep all modal controls outside Electron's title-bar drag region. */
 .ps-shell,.ps-shell *,.ps-launch{-webkit-app-region:no-drag;app-region:no-drag}
+.ps-shell.ps-windows {
+ --ps-titlebar-clearance:max(48px,calc(env(titlebar-area-y,0px) + env(titlebar-area-height,0px) + 6px));
+ top:var(--ps-titlebar-clearance);
+ height:calc(98vh - var(--ps-titlebar-clearance));
+}
+@media (forced-colors:none) {
+ .ps-shell.ps-windows .ps-pane {
+  --ps-scrollbar-track:#dfe9ec;
+  scrollbar-color:auto;
+  scrollbar-width:auto;
+ }
+ .ps-shell.ps-windows .ps-pane::-webkit-scrollbar {width:14px}
+ .ps-shell.ps-windows .ps-pane::-webkit-scrollbar-track {background:var(--ps-scrollbar-track)}
+ .ps-shell.ps-windows .ps-pane::-webkit-scrollbar-thumb {
+  border:2px solid var(--ps-scrollbar-track);
+  border-radius:8px;
+  background:#426674;
+ }
+ .ps-shell.ps-windows .ps-pane::-webkit-scrollbar-thumb:hover,
+ .ps-shell.ps-windows .ps-pane::-webkit-scrollbar-thumb:active {background:#244854}
+}
 .ps-shell .ps-topbar{position:relative;z-index:4;gap:8px;flex-wrap:nowrap;pointer-events:auto}
 .ps-topbar .ps-outlook{background:#d6efea;color:#104e50;border-color:transparent;font-weight:600}
 .ps-topbar .ps-close,.ps-notice button{background:transparent;color:inherit;border:0;font-size:24px;line-height:1;padding:4px 8px}
@@ -326,6 +347,50 @@
 .ps-data-matrix{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:5px}
 .ps-data-matrix>*{padding:6px}
 .ps-body [data-report-style$="-metric"] strong,.ps-body [data-report-style$="-comparison"] strong,.ps-polish-paper [data-report-style$="-metric"] strong,.ps-polish-paper [data-report-style$="-comparison"] strong{font-size:1.2em;color:#126e70}
+[data-report-style$="-project"] > strong:first-child {
+ font-size:1.23em;
+ font-weight:700;
+ margin-inline-end:.5em;
+}
+:is([data-report-style$="-project"],[data-report-style$="-practice"]) + :is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]) {
+ padding-top:9px!important;
+}
+:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]):has(> strong:first-child) {
+ --ps-project-label-width:8.5em;
+ display:flow-root;
+ padding-left:calc(14px + var(--ps-project-label-width))!important;
+}
+:is(.ql-editor,.ps-polish-compare-pane) :is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]):has(> strong:first-child) {
+ --ps-project-label-width:5.5em;
+}
+:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]) > strong:first-child {
+ float:left;
+ box-sizing:border-box;
+ width:var(--ps-project-label-width);
+ margin-left:calc(-1 * var(--ps-project-label-width));
+ padding-right:.35em;
+}
+[data-report-style$="-projectissue"] > strong:first-child {color:#795923}
+:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"],[data-report-style$="-projectimage"]):not(:has(+ :is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"],[data-report-style$="-projectimage"]))) {
+ padding-bottom:10px!important;
+ border-bottom:1px solid #cedcdb!important;
+ border-radius:0 0 8px 8px!important;
+}
+[data-report-style$="-practice"] > strong:first-child {
+ display:block;
+ font-size:1.4em;
+ font-weight:700;
+ line-height:1.45;
+}
+[data-report-style$="-practiceresult"] > strong {color:#265c46}
+[data-report-style$="-projectimage"] {text-align:center}
+[data-report-style$="-projectimage"] img {
+ max-width:100%;
+ height:auto;
+ vertical-align:middle;
+ border-radius:6px;
+}
+
 .ps-polish-dialog .ps-process{background:white;border:1px solid #d8e6e6;border-radius:10px;padding:12px 18px;margin:0 0 14px}
 .ps-polish-dialog .ps-process summary{cursor:pointer;color:#157c73;font-size:14px}
 .ps-process summary span{float:right;font-size:12px;color:#587482}

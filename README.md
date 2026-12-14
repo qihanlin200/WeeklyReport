@@ -1,6 +1,6 @@
 # WeeklyReport · 双周海报工作室
 
-面向 DSH 的项目周报与双周报插件，源码版本 **1.30.8**。
+面向 DSH 的项目周报与双周报插件，源码版本 **1.30.13**。
 
 - 三套内置信纸、自定义背景与模板、图层编辑和文字对齐。
 - 动态栏目、富文本、图片、表格、里程碑和甘特图。内置信纸默认使用一个居中刊尾文本框，已有草稿保留原图层。
@@ -19,7 +19,7 @@
 
 从 [打包 DSH TGZ](https://github.com/qihanlin200/WeeklyReport/actions/workflows/package-dsh.yml) 的成功运行记录中下载对应版本的安装包。然后在 DSH 的本地安装入口填写完整路径。
 
-- **TGZ** 直接选择下载好的文件，例如 `C:\DSH\local-poster-studio-1.30.8.tgz`，无需解压。
+- **TGZ** 直接选择下载好的文件，例如 `C:\DSH\local-poster-studio-1.30.13.tgz`，无需解压。
 - **ZIP** 如使用本地构建生成的安装 ZIP，先全部解压。安装时选择能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js` 的文件夹。
 
 如果下载的是 GitHub 的 **Code → Download ZIP**，得到的是源码。先按下方步骤构建，再选择 `poster-studio\bundle` 的绝对路径。仓库根目录和开发目录 `poster-studio` 都不能作为插件直接安装。
@@ -55,4 +55,4 @@ DSH 插件名称为 `@local/poster-studio`。模型和联网调用使用当前 D
 
 安装包、构建目录、依赖、旧版本与过程截图不纳入 Git。项目包含示例内容，不代表真实业务数据。
 
-导出邮件中正文保持可编辑，标题牌匾和中部两侧底纹以嵌入图片保留；邮件客户端可能有渲染差异，尚不能保证所有 Outlook 版本与预览逐像素一致。
+导出邮件中正文保持可编辑，标题牌匾使用嵌入图片，两侧底纹作为重复背景显示。长正文按段落和表格行拆分排版，避免经典 Outlook 把整篇周报当作一张长表处理。

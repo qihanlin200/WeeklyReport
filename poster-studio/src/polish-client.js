@@ -2,7 +2,7 @@ import {inspectTable,markTable} from './table-design';
 import {clean,id,escapeHTML} from './model';
 import {newsCardHTML} from './news-card';
 import {leadingNumberMarker} from './paragraph-structure';
-import {designText,keepSourceList,reportFieldLabels,reportPeerRoles,splitReportParagraph} from './report-design';
+import {designText,keepSourceList,reportFieldLabels,reportPeerRoles,reportProjectGroups,splitReportParagraph} from './report-design';
 export function snapshotPolish(q,section,range,theme){
  const full=q.root.innerHTML,selection=range?.length?{index:range.index,length:range.length}:null;
  const selected=selection?q.getContents(selection.index,selection.length):null;
@@ -12,12 +12,15 @@ export function snapshotPolish(q,section,range,theme){
   const blocks=[...box.children].flatMap((original,index)=>
    splitReportParagraph(original).map((node,line)=>({original,index,node,line})));
   const nodes=blocks.map(block=>block.node);
-  const labels=reportFieldLabels(nodes),peerRoles=reportPeerRoles(nodes,labels);
+  const labels=reportFieldLabels(nodes),peerRoles=reportPeerRoles(nodes,labels),projects=reportProjectGroups(nodes);
   return blocks.map(({original,index,node,line},i)=>{
     const readable=node.cloneNode(true);for(const br of readable.querySelectorAll('br'))br.replaceWith(document.createTextNode('\n'));for(const image of readable.querySelectorAll('img[alt]'))image.replaceWith(document.createTextNode(image.alt));for(const boundary of readable.querySelectorAll('td,th,p,li,tr'))boundary.appendChild(document.createTextNode('\n'));
     const source={id:'block-'+index+(line?'-line-'+line:''),originalHTML:line?'':original.outerHTML,kind:'text',heading:node.matches('h1,h2,h3,h4'),html:node.outerHTML,text:readable.textContent,links:[...node.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')),quoted:node.tagName==='BLOCKQUOTE'};
     if(labels[i])source.fieldLabel=labels[i];
-    if(peerRoles[i])source.peerRole=peerRoles[i];
+    if(projects[i]){
+     const {index,...project}=projects[i];
+     source.project={...project,id:section.id+'-project-'+index};
+    }else if(peerRoles[i])source.peerRole=peerRoles[i];
     const marker=node.matches('p')&&leadingNumberMarker(source.text);
     if(marker)source.numberMarker=marker;
     if(node.matches('ol,ul'))source.listItems=node.querySelectorAll('li').length;
@@ -30,6 +33,7 @@ export function snapshotPolish(q,section,range,theme){
       source.text=[...readable.rows].map(row=>[...row.cells].map(c=>c.textContent.trim().replace(/\s+/g,' ')).join(' | ')).join('\n');
      }
     }
+    if(source.project&&source.project.part!=='field')source.kind='locked';
     return source;
   });
  }
@@ -61,8 +65,9 @@ export function previewPolish(snapshot,result,scope,addCharts,choices={}){
  const headingHTML=h=>'<h2>'+escapeHTML(h.title)+'</h2>'+(h.sub?'<p class="ps-polish-heading-sub">'+escapeHTML(h.sub)+'</p>':'');
  const preserve=new Set(result.preserveItems);
  const parts=new Map(sources.map(source=>{
+  if(source.project&&source.project.part!=='field')return [source.id,clean(designText(source.html,undefined,snapshot.palette,source))+(anchors.get(source.id)||'')];
   const kept=preserve.has(source.id);
-  if(kept&&(source.kind!=='text'||!source.peerRole))return [source.id,source.html+(anchors.get(source.id)||'')];
+  if(kept&&(source.kind!=='text'||!(source.peerRole||source.project)))return [source.id,source.html+(anchors.get(source.id)||'')];
   const edit=kept?undefined:result.items.find(x=>x.id===source.id);let text=source.html;if(source.protectedType==='section'){const heading=headingFor(source.sectionId);if(heading)text=headingHTML(heading)}
   if(source.tablePlan&&!result.skipTables?.includes(source.id)){
    const choice=tableChoice(source,choices);
@@ -73,8 +78,8 @@ export function previewPolish(snapshot,result,scope,addCharts,choices={}){
   }else if(source.kind==='text')text=clean(designText(edit?keepSourceList(source.html,edit.html):source.html,(/^<h[34]\b/i.test(source.html)?'heading':edit?.presentation),snapshot.palette,source));
   return [source.id,uniformFonts(text)+(anchors.get(source.id)||'')];
  }));
- const html=clean(sources.map(source=>parts.get(source.id)).join(''));
- const sections=snapshot.sections?.map(section=>({...section,...headingFor(section.id),html:clean(section.sourceIds.map(key=>parts.get(key)||'').join('')),charts:[...section.charts,...charts.filter(chart=>section.sourceIds.some(key=>(anchors.get(key)||'').includes(chart.id)))]}));
+ const sections=snapshot.sections?.map(section=>({...section,...headingFor(section.id),html:clean(section.sourceIds.map(key=>parts.get(key)||'').join(''),{trimEnd:true}),charts:[...section.charts,...charts.filter(chart=>section.sourceIds.some(key=>(anchors.get(key)||'').includes(chart.id)))]}));
+ const html=sections?sections.map(section=>headingHTML(section)+section.html).join(''):clean(sources.map(source=>parts.get(source.id)).join(''),{trimEnd:scope!=='selection'});
  const heading=scope==='selection'?null:headingFor(snapshot.sectionId);
  return {html,charts,sections,heading,displayHTML:heading?headingHTML(heading)+html:html};
 }

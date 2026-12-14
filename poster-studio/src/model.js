@@ -1,7 +1,7 @@
 import {sectionCandidates} from './section-detection';
 import {decorateRiskTables} from './risk-badges';
 import themes from './themes.json';
-import {applyReportStyle} from './report-design';
+import {applyReportStyle,trimReportEnd} from './report-design';
 import sample from './sample.json';
 import DOMPurify from 'dompurify';
 import {marked} from 'marked';
@@ -10,7 +10,7 @@ export {themes};
 export const id=()=>crypto.randomUUID();
 export const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const imageOK=s=>typeof s==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(s);
-export function clean(html){
+export function clean(html,{trimEnd=false}={}){
  const tmp=document.createElement('div');tmp.innerHTML=DOMPurify.sanitize(String(html),{ALLOWED_TAGS:['p','div','br','h1','h2','h3','h4','strong','b','i','em','u','s','a','ol','ul','li','span','blockquote','img','pre','code','table','thead','tbody','tr','th','td'],ALLOWED_ATTR:['href','src','alt','class','style','data-chart-id','data-news-card','data-report-style','align','colspan','rowspan','start','value']});
  for(const el of tmp.querySelectorAll('[style]')){
   const allowed={
@@ -45,6 +45,7 @@ export function clean(html){
  for(const a of tmp.querySelectorAll('a'))if(!/^https?:\/\//i.test(a.getAttribute('href')||''))a.removeAttribute('href');
  for(const img of tmp.querySelectorAll('img'))if(!imageOK(img.getAttribute('src')))img.remove();
  decorateRiskTables(tmp);
+ if(trimEnd)trimReportEnd(tmp);
  return tmp.innerHTML;
 }
 export const layer=(text,x,y,size=32)=>({id:id(),type:'text',text,x,y,w:610,h:Math.ceil(size*1.7),size,color:'#ffffff',font:'系统黑体'});

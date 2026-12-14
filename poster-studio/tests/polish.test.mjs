@@ -33,6 +33,22 @@ function scriptedPolish(responses,requests){
   else yield reply;
  }}}};
 }
+test('keeps the project identity on retry and rejects changed field labels',async()=>{
+ const project={id:'rd-project-0',title:'Agent GW',part:'field',label:'目标'};
+ const source={mode:'polish',items:[{id:'goal',kind:'text',text:'目标：30ms',project}]};
+ const relabeled=validatePolish(JSON.stringify({items:[{id:'goal',html:'<p>进展：30ms</p>'}]}),source);
+ assert.equal(relabeled.items.length,0);
+ assert.match(relabeled.warnings[0],/字段名/);
+ const requests=[];
+ const llm=scriptedPolish([
+  JSON.stringify({items:[]}),
+  JSON.stringify({items:[{id:'goal',html:'<p><strong>目标：</strong>30ms</p>'}]})
+ ],requests);
+ const result=await runPolish(llm,agent,source,controller().signal,undefined,'rules');
+ assert.deepEqual(requests.map(request=>request.items[0].project),[project,project]);
+ assert.equal(result.items.length,1);
+ assert.match(result.items[0].html,/目标/);
+});
 test('retries a failed request and truncated JSON, then returns the third attempt',async()=>{
  const requests=[],updates=[];
  const llm=scriptedPolish([new Error('fetch failed'),'{"items":[',JSON.stringify(valid)],requests);

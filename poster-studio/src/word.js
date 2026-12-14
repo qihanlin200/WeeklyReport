@@ -62,7 +62,7 @@ export function parseWord(buffer,filename){
  function chinese(n){if(n<10)return '〇一二三四五六七八九'[n];if(n<20)return '十'+(n%10?chinese(n%10):'');if(n<100)return chinese(Math.floor(n/10))+'十'+(n%10?chinese(n%10):'');return String(n)}
  function numeral(n,fmt){if(/chinese|ideograph/i.test(fmt))return chinese(n);if(fmt==='lowerLetter'||fmt==='upperLetter'){let x='',v=n;while(v>0){v--;x=String.fromCharCode(97+v%26)+x;v=Math.floor(v/26)}return fmt==='upperLetter'?x.toUpperCase():x}if(/Roman/.test(fmt)){let text='',v=n;for(const [a,b] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(v>=a){text+=b;v-=a}return fmt==='lowerRoman'?text.toLowerCase():text}return String(n)}
  const relationships=new Map(),imageCache=new Map();
- let skippedImages=0;
+ const skippedImages={missing:0,external:0,unsupported:0};
  if(files['word/_rels/document.xml.rels']){
   for(const relationship of xml(strFromU8(files['word/_rels/document.xml.rels'])).documentElement.children){
    relationships.set(relationship.getAttribute('Id'),{
@@ -74,49 +74,54 @@ export function parseWord(buffer,filename){
  function embeddedSource(key){
   if(imageCache.has(key))return imageCache.get(key);
   const relationship=relationships.get(key);
-  if(!relationship?.target||relationship.external)return '';
+  if(!relationship?.target)return {reason:'missing'};
+  if(relationship.external)return {reason:'external'};
   // Resolve relative and package-absolute paths inside the DOCX archive.
   let file;
   try{
    const path=new URL(relationship.target,'https://docx.invalid/word/document.xml');
-   if(path.origin!=='https://docx.invalid')return '';
+   if(path.origin!=='https://docx.invalid')return {reason:'external'};
    file=decodeURIComponent(path.pathname.slice(1));
-  }catch{return ''}
+  }catch{return {reason:'missing'}}
   const bytes=Object.hasOwn(files,file)?files[file]:null;
+  if(!bytes?.length)return {reason:'missing'};
   const mime={png:'png',jpg:'jpeg',jpeg:'jpeg',gif:'gif',webp:'webp'}[file.split('.').pop().toLowerCase()];
-  if(!bytes?.length||!mime)return '';
+  if(!mime)return {reason:'unsupported'};
   let binary='';
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  const source='data:image/'+mime+';base64,'+btoa(binary);
+  const source={src:'data:image/'+mime+';base64,'+btoa(binary)};
   imageCache.set(key,source);
   return source;
  }
  function pictures(node){
   if(node.localName==='AlternateContent'){
+   let rejected;
    for(const branch of node.children){
     const alternatives=[...branch.getElementsByTagName('*')].filter(el=>el.localName==='drawing'||el.localName==='pict');
     const converted=alternatives.map(pictureMarkup);
     if(converted.some(item=>item.html)){
-     skippedImages+=converted.reduce((sum,item)=>sum+item.skipped,0);
+     for(const item of converted)for(const reason of item.skipped)skippedImages[reason]++;
      return converted.map(item=>item.html).join('');
     }
+    if(!rejected?.length)rejected=converted.flatMap(item=>item.skipped);
    }
-   skippedImages++;
+   for(const reason of rejected||[])skippedImages[reason]++;
    return '';
   }
   const result=pictureMarkup(node);
-  skippedImages+=result.skipped;
+  for(const reason of result.skipped)skippedImages[reason]++;
   return result.html;
  }
  function pictureMarkup(node){
-  let html='',skipped=0;
+  let html='';
+  const skipped=[];
   const descendants=[...node.getElementsByTagName('*')];
   const properties=descendants.find(el=>el.localName==='docPr');
   for(const image of descendants){
    if(image.localName!=='blip'&&image.localName!=='imagedata')continue;
    const key=relationshipId(image,'embed')||relationshipId(image,'id')||relationshipId(image,'link');
-   const src=key&&embeddedSource(key);
-   if(!src){skipped++;continue}
+   const {src,reason}=embeddedSource(key);
+   if(!src){skipped.push(reason);continue}
    const alt=properties?.getAttribute('descr')||properties?.getAttribute('title')||image.getAttribute('alt')||'';
    html+='<img src="'+src+'" alt="'+escapeHTML(alt)+'">';
   }
@@ -285,7 +290,9 @@ export function parseWord(buffer,filename){
   ...(skippedTOC?['已跳过 Word 自动目录、目录条目及目录更新提示，不作为周报正文导入。']:[]),
   ...(!title&&!cover?['未识别到明确的文档主标题，暂用文件名，请核对。']:[]),
   ...(!inferred?[]:['已根据编号、加粗、字号和相邻段落推断章节，请核对下方划分。']),
-  ...(skippedImages?['有 '+skippedImages+' 张图片无法读取。请确认图片已嵌入 Word，格式为 PNG、JPEG、WebP 或 GIF。']:[]),
+  ...(skippedImages.missing?['有 '+skippedImages.missing+' 张图片只有引用，Word 文件中缺少原图数据。']:[]),
+  ...(skippedImages.external?['有 '+skippedImages.external+' 张图片使用外部链接，请将原图嵌入 Word 后导入。']:[]),
+  ...(skippedImages.unsupported?['有 '+skippedImages.unsupported+' 张图片格式无法解析，可转换为 PNG、JPEG、WebP 或 GIF 后导入。']:[]),
   ...(complex?['含合并单元格、多段单元格或嵌套表格，已按原结构保留为导入表格块。']:[])
  ]};
 }

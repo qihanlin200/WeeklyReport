@@ -3,8 +3,9 @@ import {DataView} from './data-view';
 import {presentTable} from './table-design';
 import {Chart} from './parts';
 import {spaceNumberedItems} from './numbering';
+import {trimReportEnd} from './report-design';
 export function ChartBody({html,charts}){
- const holder=document.createElement('div');holder.innerHTML=html;spaceNumberedItems(holder);
+ const holder=document.createElement('div');holder.innerHTML=html;trimReportEnd(holder);spaceNumberedItems(holder);
  function render(node,key){
   if(node.nodeType===3)return node.textContent;
   if(node.nodeType!==1)return null;

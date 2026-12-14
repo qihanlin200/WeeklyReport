@@ -111,3 +111,62 @@ export function structuredBreaks(text){
 export function canAnnotateField(label,adjacentLabels,isBold){
  return !!label&&(isBold||adjacentLabels.some(Boolean));
 }
+
+const projectFields=[
+ ['context',/^(?:对象与合作形式|合作形式|合作背景|背景痛点|背景|痛点|范围)$/],
+ ['goal',/^(?:目标|本期目标|计划目标|交付目标|计划)$/],
+ ['progress',/^(?:进展|本期进展|当前进展|实际进展|进度|完成情况|已完成)$/],
+ ['issue',/^(?:偏差|风险|问题|阻塞|卡点|风险与依赖|依赖)$/],
+ ['next',/^(?:下一步(?:计划|安排|行动)?|后续计划|后续动作|下周安排|下周计划|待办)$/],
+ ['method',/^(?:具体做法|做法|实施方法|实施过程|解决方案)$/],
+ ['result',/^(?:量化效果|效果|成效|验证结果|实测结果)$/],
+ ['reuse',/^(?:可复用点|可复用经验|复用条件|适用范围)$/]
+];
+
+// Use recurring field labels as structural evidence, even when they differ from the defaults.
+export function projectStructure(blocks){
+ const labels=blocks.map(block=>block?.field?.label.normalize('NFKC').toLowerCase().replace(/\s+/g,''));
+ const counts=new Map();
+ for(const label of labels)if(label)counts.set(label,(counts.get(label)||0)+1);
+ const kinds=labels.map(label=>{
+  const known=projectFields.find(([,pattern])=>pattern.test(label||''))?.[0];
+  const phase=label?.match(/^(?:阶段([一二三四五六七八九十百\d]+)|第([一二三四五六七八九十百\d]+)阶段)$/u);
+  if(phase)return 'phase-'+ordinal(phase[1]||phase[2]);
+  return known??(counts.get(label)>1?'field-'+label:null);
+ });
+ const groups=Array(blocks.length);
+ for(const [i,block] of blocks.entries()){
+  if(!block||groups[i]||block.numbered||(!block.heading&&(!block.field||kinds[i]!==null)))continue;
+  const used=new Set();
+  let last=i;
+  for(let j=i+1;j<blocks.length;j++){
+   const next=blocks[j];
+   if(next?.blank||next?.media)continue;
+   if(!next||next.heading||next.numbered||next.indent<block.indent||!next.field)break;
+   const kind=kinds[j]??(block.heading?'field-'+labels[j]:null);
+   if(!kind||used.has(kind))break;
+   // An unknown label before a repeated field sequence can itself start the next project.
+   if(kinds[j]===null&&used.size>=2){
+    let following=j+1;
+    while(blocks[following]?.blank||blocks[following]?.media)following++;
+    if(used.has(kinds[following]))break;
+   }
+   used.add(kind);
+   last=j;
+  }
+  if(used.size<2)continue;
+  const practice=['method','result','reuse'].filter(kind=>used.has(kind)).length>=2;
+  if(practice){
+   for(let j=last+1;j<blocks.length&&(blocks[j]?.blank||blocks[j]?.media);j++){
+    if(blocks[j].media)last=j;
+   }
+  }
+  const title=block.field?.label||block.text.trim();
+  groups[i]={index:i,title,part:'heading',practice};
+  for(let j=i+1;j<=last;j++){
+   const part=blocks[j].blank?'space':blocks[j].media?'media':'field';
+   groups[j]={index:i,title,part,label:blocks[j].field?.label,issue:kinds[j]==='issue',practice,result:practice&&kinds[j]==='result'};
+  }
+ }
+ return groups;
+}
