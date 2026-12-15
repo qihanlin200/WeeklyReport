@@ -4,8 +4,8 @@ import {snapshotReport} from './polish-client';
 import {FileImport} from './file-import';
 import {DesignPanel} from './design-panel';
 import {ChartBody} from './chart-body';
-import {Separator,useFitPreview,alignSection} from './layout';
-import React,{useState,useEffect,useRef} from 'react';
+import {Separator,useFitPreview,alignSection,revealActiveColumn} from './layout';
+import React,{useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {themes,template,store,readImage,newSection,id,layer} from './model';
 import {Sheet,RichEditor,Chart,ChartForm,newChart,fonts} from './parts';
 import {deliver,compose,prepareExport} from './exports';
@@ -18,7 +18,7 @@ function Studio({close,host,hotspotHost,polishHost}){
  const dialog=useRef(),paper=useRef(),drag=useRef(),live=useRef(),saveQueue=useRef(Promise.resolve());
  const [doc,setDoc]=useState(()=>template()),[ready,setReady]=useState(false),[tab,T]=useState('栏目'),[zone,Z]=useState('top'),[lid,L]=useState(''),[sid,S]=useState(''),[msg,M]=useState(''),[custom,C]=useState([]),[name,N]=useState('我的信纸'),[kind,K]=useState('editable'),[busy,U]=useState(false);
  const [fullPolish,F]=useState(null),[editorRevision,Rev]=useState(0),[reportUndo,RU]=useState(null);
- const pane=useRef(),sidebar=useRef(),history=useRef([]),newsCache=useRef(new Map());
+ const pane=useRef(),sidebar=useRef(),revealColumn=useRef(false),history=useRef([]),newsCache=useRef(new Map());
  useFitPreview(pane,paper);
  useEffect(()=>{
   if(!msg||busy)return;
@@ -38,6 +38,11 @@ function Studio({close,host,hotspotHost,polishHost}){
  useEffect(()=>{if(reportUndo&&JSON.stringify(doc.sections)!==reportUndo.after)RU(null)},[doc.sections,reportUndo]);
  const section=doc.sections.find(s=>s.id===sid)||doc.sections[0],index=doc.sections.indexOf(section),item=doc[zone].find(l=>l.id===lid);
  const sections=doc.sections;
+ useLayoutEffect(()=>{
+  if(tab!=='栏目'||!revealColumn.current)return;
+  revealColumn.current=false;
+  revealActiveColumn(sidebar.current);
+ },[tab,section?.id]);
  const edit=fn=>update(d=>fn(d.sections[index]));
  const patchLayer=(z,key,p)=>update(d=>{let l=d[z].find(i=>i.id===key);if(l)Object.assign(l,p)});
  function remember(z,key){
@@ -69,6 +74,16 @@ function Studio({close,host,hotspotHost,polishHost}){
  function showSection(i){
   S(sections[i].id);
   alignSection(pane.current,i);
+ }
+ function selectPreviewColumn(sectionId){
+  if(!ready)return;
+  if(tab==='栏目'&&section?.id===sectionId){
+   revealActiveColumn(sidebar.current);
+   return;
+  }
+  revealColumn.current=true;
+  S(sectionId);
+  T('栏目');
  }
  function addLayer(l){remember(zone,lid);update(d=>d[zone].push(l));L(l.id)}
  async function act(fn){try{await fn()}catch(e){M(e.message||String(e))}}
@@ -146,7 +161,27 @@ function Studio({close,host,hotspotHost,polishHost}){
  <FileImport doc={doc} commit={commitImport}/></>}
 
  {fullPolish&&<Polish autoStart host={polishHost} snapshot={fullPolish} onClose={()=>F(null)} apply={prepared=>{if(JSON.stringify(live.current.sections)!==fullPolish.before)throw Error('全文内容已变更，请重新生成，避免覆盖新内容');const before=structuredClone(live.current.sections);const next=prepared.sections.map(({sourceIds,...section})=>section);RU({before,after:JSON.stringify(next)});update(d=>d.sections=next);Rev(n=>n+1)}}/>}
- </aside><Separator/><div className="ps-pane" ref={pane}><main ref={paper} className="ps-paper"><Sheet zone="top" layers={doc.top} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/><div className="ps-middle" style={{backgroundImage:'url('+doc.theme.middle+')'}}>{sections.map((s,i)=><section key={s.id} data-section={i} className="ps-block" style={{background:doc.theme.card,color:doc.theme.ink}} onDoubleClick={()=>{S(s.id);T('栏目')}}><h2 className="ps-btitle" style={{background:doc.theme.plaque}}>{s.title||'请填写主标题'}</h2>{s.sub.trim()&&<h3 className="ps-sub">{s.sub}</h3>}<div className="ps-body"><ChartBody html={s.html} charts={s.charts}/></div></section>)}</div><Sheet zone="bottom" layers={doc.bottom} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/></main><div className="ps-tail-space"/></div></div></dialog>
+ </aside><Separator/><div className="ps-pane" ref={pane}><main ref={paper} className="ps-paper">
+ <Sheet zone="top" layers={doc.top} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/>
+ <div className="ps-middle" style={{backgroundImage:'url('+doc.theme.middle+')'}}>{sections.map((s,i)=><section
+  key={s.id} data-section={i} className="ps-block" style={{background:doc.theme.card,color:doc.theme.ink}}
+  tabIndex={ready?0:undefined} aria-label={'定位栏目：'+(s.title||'请填写主标题')}
+  onClick={e=>{
+   const selection=e.currentTarget.ownerDocument.getSelection();
+   if(selection&&!selection.isCollapsed&&selection.containsNode(e.currentTarget,true))return;
+   selectPreviewColumn(s.id);
+  }}
+  onKeyDown={e=>{
+   if(e.target!==e.currentTarget||!['Enter',' '].includes(e.key))return;
+   e.preventDefault();
+   selectPreviewColumn(s.id);
+  }}>
+  <h2 className="ps-btitle" style={{background:doc.theme.plaque}}>{s.title||'请填写主标题'}</h2>
+  {s.sub.trim()&&<h3 className="ps-sub">{s.sub}</h3>}
+  <div className="ps-body"><ChartBody html={s.html} charts={s.charts}/></div>
+ </section>)}</div>
+ <Sheet zone="bottom" layers={doc.bottom} theme={doc.theme} selected={lid} onSelect={select} onMove={patchLayer} onGesture={remember}/>
+ </main><div className="ps-tail-space"/></div></div></dialog>
 }
 const panelId='poster-studio';
 function WeeklyIcon({size=18}){

@@ -8,6 +8,8 @@
 .ps-divider:hover,.ps-divider:focus-visible,.ps-divider:active{background:#bad8d8}
 .ps-divider:hover::after,.ps-divider:active::after{background:#196d71}
 .ps-side .ps-sectionlink[aria-current=true]{background:#dcefe9;color:#11474b;border-color:#719f97}
+.ps-pane .ps-btitle{cursor:pointer}
+.ps-pane .ps-block:focus-visible{outline:2px solid #168274;outline-offset:4px}
 .ps-layer:focus{outline-offset:-2px}
 .ps-side .ql-toolbar{white-space:normal}
 @media(max-width:650px){.ps-layout{flex-direction:column-reverse}.ps-layout .ps-side{flex:0 0 44%}.ps-divider{display:none}}
@@ -40,7 +42,7 @@
 .ps-topbar .ps-close,.ps-notice button{background:transparent;color:inherit;border:0;font-size:24px;line-height:1;padding:4px 8px}
 .ps-topbar .ps-close:hover{background:#ffffff22}
 .ps-notice{position:absolute;top:60px;left:12px;max-width:60%;z-index:5;display:flex;align-items:center;padding:8px 14px;background:#133d45;color:white;border-radius:8px;overflow-wrap:anywhere;box-shadow:0 3px 12px #0a243a28}
-.ps-shell .ps-side{padding:0 18px 22px;background:#fff;scrollbar-gutter:stable}
+.ps-shell .ps-side{padding:0 18px 22px;background:#fff;scrollbar-gutter:stable;overflow-anchor:none}
 .ps-side .ps-tabs{position:sticky;top:0;background:white;z-index:3;display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 14px;gap:0;border-bottom:1px solid #dae4e6}
 .ps-side .ps-tabs button{font-size:15px;padding:13px 8px 11px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:#657780}
 .ps-side .ps-tabs button.active{color:#136b67;border-color:#167f74;font-weight:650}

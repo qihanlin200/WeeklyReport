@@ -51,3 +51,20 @@ export function alignSection(viewport,index){
   gap.style.height=Math.max(0,Math.ceil(top+viewport.clientHeight-end))+'px';
   viewport.scrollTop=top;
 }
+
+export function revealActiveColumn(sidebar){
+  const row=sidebar.querySelector('.cp-row.active');
+  if(!row)return;
+  const list=row.closest('.cp-list');
+  const listTop=list.getBoundingClientRect().top+list.clientTop;
+  revealRow(list,row,listTop);
+
+  const tabsBottom=sidebar.querySelector('.ps-tabs').getBoundingClientRect().bottom;
+  revealRow(sidebar,row,tabsBottom,sidebar.getBoundingClientRect().top+sidebar.clientHeight);
+}
+
+function revealRow(scroller,row,top,bottom=top+scroller.clientHeight){
+  const bounds=row.getBoundingClientRect();
+  if(bounds.top<top)scroller.scrollTop+=bounds.top-top;
+  else if(bounds.bottom>bottom)scroller.scrollTop+=bounds.bottom-bottom;
+}
