@@ -90,10 +90,33 @@ export async function compose(doc,host,root,poster,kind){
  return '已请求 Outlook 网页版撰写邮件。长文如有截断，请使用 EML 导出。';
 }
 const titleOf=d=>d.top.find(l=>l.type==='text'&&l.size>=32)?.text||'项目双周同步';
+const projectFieldSelector='p:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]):has(> strong:first-child)';
+function arrangeCapturedFields(root){
+ const view=root.ownerDocument.defaultView;
+ for(const field of root.querySelectorAll(projectFieldSelector)){
+  const label=field.firstElementChild,style=view.getComputedStyle(field);
+  const labelWidth=parseFloat(view.getComputedStyle(label).width);
+  if(!(labelWidth>0))continue;
+  const inset=Math.max(0,parseFloat(style.paddingLeft)-labelWidth);
+  const body=root.ownerDocument.createElement('span');
+  body.style.minWidth='0';
+  for(const node of [...field.childNodes])if(node!==label)body.append(node);
+  field.append(body);
+  Object.assign(field.style,{display:'grid',gridTemplateColumns:labelWidth+'px minmax(0,1fr)',alignItems:'start'});
+  field.style.setProperty('padding-left',inset+'px','important');
+  Object.assign(label.style,{float:'none',marginLeft:'0',width:'auto'});
+ }
+}
+
 async function capture(node,options={}){
  await document.fonts.ready;
  await Promise.all([...node.querySelectorAll('img')].map(i=>i.decode()));
- return html2canvas(node,{backgroundColor:null,scale:1.25,...options,logging:false,onclone:(_,root)=>{root.closest(".ps-paper").style.zoom="1";root.querySelectorAll('.ps-grip').forEach(x=>x.remove());for(const x of [root,...root.querySelectorAll('.ps-selected')])x.style.outline='none';}});
+ return html2canvas(node,{backgroundColor:null,scale:1.25,...options,logging:false,onclone:(_,root)=>{
+  root.closest('.ps-paper').style.zoom='1';
+  root.querySelectorAll('.ps-grip').forEach(x=>x.remove());
+  for(const x of [root,...root.querySelectorAll('.ps-selected')])x.style.outline='none';
+  arrangeCapturedFields(root);
+ }});
 }
 function parts(canvas,height){
  let out=[];for(let y=0;y<canvas.height;y+=height){const c=document.createElement('canvas');c.width=canvas.width;c.height=Math.min(height,canvas.height-y);c.getContext('2d').drawImage(canvas,0,y,c.width,c.height,0,0,c.width,c.height);out.push(c)}return out;
@@ -242,10 +265,25 @@ function mailProjectField(paragraph,labelWidth){
  labelCell.setAttribute('width',Math.ceil(labelWidth+inset));
  labelCell.style.padding=paddingTop+' .35em '+paddingBottom+' '+inset+'px';
  bodyCell.style.padding=paddingTop+' '+paddingRight+' '+paddingBottom+' 0';
- for(const cell of [labelCell,bodyCell])cell.setAttribute('valign','top');
+ // Give Word a real paragraph with its own typography instead of relying on
+ // the presentation table to style an anonymous run of text.
+ const textStyles=['font-family','font-size','font-weight','font-style','line-height','color','text-align'];
+ const writeCell=(cell,content)=>{
+  cell.setAttribute('valign','top');
+  const line=document.createElement('p');
+  line.style.margin='0';
+  for(const key of textStyles){
+   const value=paragraph.style.getPropertyValue(key);
+   line.style.setProperty(key,value==='start'?'left':value);
+   cell.style.setProperty(key,value==='start'?'left':value);
+  }
+  line.append(...content);
+  for(const inline of line.querySelectorAll('strong,b,span,em,i,u,s,a'))inline.style.removeProperty('line-height');
+  cell.append(line);
+ };
  label.style.removeProperty('margin-left');
- labelCell.append(label);
- bodyCell.append(...paragraph.childNodes);
+ writeCell(labelCell,[label]);
+ writeCell(bodyCell,[...paragraph.childNodes]);
  paragraph.replaceWith(table);
 }
 
@@ -296,7 +334,7 @@ async function mailContent(doc,poster,posterMode){
      const width=Math.round(rect.width/zoom*ratio),height=Math.round(rect.height/zoom*ratio);
      if(width>0&&height>0){target.setAttribute('width',width);target.setAttribute('height',height);target.style.width=width+'px'}
     }
-    if(source.matches('p:is([data-report-style$="-projectfield"],[data-report-style$="-projectissue"],[data-report-style$="-practiceresult"]):has(> strong:first-child)')){
+    if(source.matches(projectFieldSelector)){
      projectFields.push([target,parseFloat(getComputedStyle(source.firstElementChild).width)*ratio]);
     }
     if(source.matches('[data-report-style$="-practice"] > strong:first-child')&&source.nextSibling){
